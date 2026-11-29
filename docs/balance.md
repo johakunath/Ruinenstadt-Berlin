@@ -2,6 +2,28 @@
 
 Numbers from the bot (`node tools/balance.mjs`, M14). Rerun after every balance change and replace the tables. The bot is not Johannes: it attacks without pause and never gets lost, so real clear times are longer; its skill is fitted to him after a full playtest (backlog B9).
 
+## Gentler start and Rex (playtest 2026-11-29)
+
+Johannes on the Tab S9 and the Steam Deck: the Köpenick start drags (enemies take long to fall against the 10-damage starter, one death), it got easy only with a rare weapon (about 40 damage); Der Rex too hard (the tail circle takes a lot, not squishy), the Hauptmann afterwards much easier. Changes:
+1. `NOVICE.life` (`src/sim/combat.ts`): on the first Köpenick run (until it is freed), enemy and boss life ×0.6, 0.65, 0.7, 0.8 (Feldwebel), 0.85, 0.9 for the first six encounters, then full. Replays of Köpenick are unchanged.
+2. Der Rex: life 3600 → 3000; the tail circle 0.65 of his hit (was 1.0) with a floor of 15 % of max life (was the slam floor, 25 %). Das Hauptgericht (same AI) keeps the old tail.
+
+`node tools/balance.mjs 8 normal johannes 11` (seed 1 with 5 runs agrees), before = `main` at d0053f2:
+
+| | Before | After |
+|---|---|---|
+| Won | 8 of 8 | 8 of 8 |
+| Deaths per campaign | 0.1 | 0.0 |
+| Minutes per campaign | 17.9 | 15.7 |
+| First four fights (time) | 176 s | 128 s |
+| Forum (time, life taken) | 63 s, 71 % | 47 s, 41 % |
+| ★ Dammbrücke (Feldwebel) | 37 s, 88 %, lowest life 43 % | 22 s, 66 %, lowest life 60 % |
+| ★ Müggelturm | 47 s, 133 %, lowest 38 % | 34 s, 109 %, lowest 46 % |
+| ★ Riesenrad (Rex) | 49 s, 143 %, lowest 42 % | 54 s, 108 %, lowest 47 % |
+| ★ Rathausplatz (Hauptmann) | 53 s, 126 %, lowest 49 % | 65 s, 133 %, lowest 55 % |
+
+Seed 1 (5 runs): Rex 52 s, 140 % → 38 s, 60 %. Rex stays a fight (lowest life about 50 %), now below the Hauptmann as the last boss should be. Bot times are about 1.4× shorter than Johannes' (B9).
+
 ## P17 Kompso packs (2026-11-26)
 
 `node tools/balance.mjs 5 normal johannes 1` (Köpenick), before = `main` at 44d9f48, after = P17 (Kompso packs of three in the Spreepark waves from the Flugfeld on, no Kompso as boss adds, a pack drops about one raptor's loot). The runs are the same up to the Müggelturm; after that the random stream differs, so compare the averages. A first pass with Kompso packs among the boss adds and 5 % item chance per body cost power (end 307) and two deaths at the Rathaus; both were changed.

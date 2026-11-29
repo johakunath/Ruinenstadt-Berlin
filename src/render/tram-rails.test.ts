@@ -34,3 +34,11 @@ describe('rail steel look (T1b)', () => {
     expect(railRoughness('', 'charlottenburg')).toBe(0.34);
   });
 });
+
+describe('tram rails on a bridge deck', () => {
+  it('sit on top of the main street ribbon (deck top plus the main street lift), not under it', async () => {
+    const { DECK_TOP } = await import('./map-world');
+    const { TRAM_BRIDGE_DECK } = await import('../data/tram');
+    expect(TRAM_BRIDGE_DECK).toBeGreaterThan(DECK_TOP + 0.025 - 1e-9);
+  });
+});

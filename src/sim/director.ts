@@ -8,6 +8,7 @@ import { offerBlessings } from './blessings';
 // left behind spawns around the hero.
 import { difficultyOf } from '../data/difficulty';
 import { PLAYER } from '../data/combat';
+import { noviceFactor } from './combat';
 import { ENEMIES, type BossKind, type EnemyKind } from '../data/enemies';
 import { colliderDistance } from './collide';
 import { encounterAlive, makeElite, pickKind, spawnEnemy, spawnPack } from './enemies';
@@ -283,7 +284,7 @@ export function updateDirector(sim: Sim): void {
     } else if (boss) {
       const s = enc.bossAt ?? rimSpot(sim, enc, ENEMIES[boss].radius);
       const bs = bossScale(sim.level.strength);
-      const e = spawnEnemy(sim, s.x, s.z, boss, w.hpMul * df.hp * bs.hp, w.dmgMul * df.dmg * bs.dmg);
+      const e = spawnEnemy(sim, s.x, s.z, boss, w.hpMul * df.hp * bs.hp * noviceFactor(sim).life, w.dmgMul * df.dmg * bs.dmg);
       // M17: an echo of a district boss (weaker, no items).
       if (w.echo) makeEcho(e);
       // It stands where the landmark stood: the landmark's colliders leave until it dies.
@@ -299,7 +300,7 @@ export function updateDirector(sim: Sim): void {
       // five `maxAlive` slots, which holds back the next spawns until rats die.
       const kind = pickKind(sim, w.mix);
       const s = rimSpot(sim, enc, ENEMIES[kind].radius);
-      const e = spawnPack(sim, s.x, s.z, kind, w.hpMul * df.hp * districtScale(sim.level.strength).hp, w.dmgMul * df.dmg * districtScale(sim.level.strength).dmg);
+      const e = spawnPack(sim, s.x, s.z, kind, w.hpMul * df.hp * districtScale(sim.level.strength).hp * noviceFactor(sim).life, w.dmgMul * df.dmg * districtScale(sim.level.strength).dmg);
       if (w.elite && sim.rng.next() < w.elite) makeElite(sim, e);
       run.toSpawn--;
     }
@@ -360,7 +361,7 @@ function updateHold(sim: Sim, enc: EncounterDef): void {
     const df = difficultyOf(sim.difficulty);
     const out = (kind: EnemyKind): Enemy => {
       const q = freeSpot(sim.level, sim.rng, H.mouth.x, H.mouth.z, 0, 3, ENEMIES[kind].radius + 0.2) ?? H.mouth;
-      const e = spawnEnemy(sim, q.x, q.z, kind, w.hpMul * df.hp * districtScale(sim.level.strength).hp, w.dmgMul * df.dmg * districtScale(sim.level.strength).dmg);
+      const e = spawnEnemy(sim, q.x, q.z, kind, w.hpMul * df.hp * districtScale(sim.level.strength).hp * noviceFactor(sim).life, w.dmgMul * df.dmg * districtScale(sim.level.strength).dmg);
       e.enc = sim.run.index;
       return e;
     };

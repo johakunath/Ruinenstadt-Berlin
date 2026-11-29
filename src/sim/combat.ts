@@ -443,11 +443,18 @@ export function incomingDamage(s: Sim, raw: number): number {
  * Riesenrad and Müggelturm), and a life floor (share of max life) in the first two:
  * the hero gets low and sees the danger, but does not die there. The first boss (index 3) hits softer.
  */
-export const NOVICE = { damage: [0.55, 0.6, 0.8, 0.75] as const, later: 0.85, floor: 0.08, floorUntil: 1 } as const;
-export function noviceFactor(s: Sim): { damage: number; floor: number } {
-  if (s.level.mapId !== 'koepenick' || s.inventory.camp?.freed?.includes(0)) return { damage: 1, floor: 0 };
+export const NOVICE = {
+  damage: [0.55, 0.6, 0.8, 0.75] as const, later: 0.85, floor: 0.08, floorUntil: 1,
+  /**
+   * Enemy life factor per encounter index on the same first run (playtest 2026-11-29 on the tablet: the start
+   * dragged, enemies took too long to fall against the 10-damage starter). Rises toward full life by the Müggelberge.
+   */
+  life: [0.6, 0.65, 0.7, 0.8, 0.85, 0.9] as const, lifeLater: 1,
+} as const;
+export function noviceFactor(s: Sim): { damage: number; floor: number; life: number } {
+  if (s.level.mapId !== 'koepenick' || s.inventory.camp?.freed?.includes(0)) return { damage: 1, floor: 0, life: 1 };
   const i = s.run.index;
-  return { damage: NOVICE.damage[i] ?? NOVICE.later, floor: i <= NOVICE.floorUntil ? NOVICE.floor : 0 };
+  return { damage: NOVICE.damage[i] ?? NOVICE.later, floor: i <= NOVICE.floorUntil ? NOVICE.floor : 0, life: NOVICE.life[i] ?? NOVICE.lifeLater };
 }
 
 /** An enemy's melee hit on the hero. Returns false when it did not land. */

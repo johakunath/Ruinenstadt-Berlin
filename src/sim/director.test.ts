@@ -250,7 +250,7 @@ describe('district step (bot campaigns 2026-11-21)', () => {
       for (let i = 0; i < 600 && !sim.enemies.length; i++) stepSim(sim, NO_INPUT);
       lv.strength = 0;
       const e = sim.enemies[0]!;
-      return { hp: e.maxHp, dmg: e.dmgMul };
+      return { hp: e.hpMul, dmg: e.dmgMul }; // hpMul: max life rounds, and the first-run NOVICE life factor makes it small
     };
     const a = first(0), c = first(2);
     expect(c.hp / a.hp).toBeCloseTo(1 + 2 * DISTRICT_STEP.hp, 1);

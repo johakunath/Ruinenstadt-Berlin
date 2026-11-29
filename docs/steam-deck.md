@@ -10,3 +10,11 @@ How the web game runs on the Deck in Game Mode (playtest 2026-11-25). Not a nati
 | Pad in menus | B closes, LB/RB switch tabs, Y opens Optionen from the pause menu (the cog shows a Y), the right stick scrolls long screens |
 
 In code: `onSteamDeck` (`src/options.ts`) starts the Deck on Leistung and with the controller (pad labels, aim assist, Optionen › Steuerung on Controller, pad line on the start screen); `activePad` (`src/input/pad.ts`) reads the pad that moves when the browser lists several; a connected pad switches the play labels to pad buttons.
+
+## Johannes' notes (2026-11-29)
+
+| Point | Note |
+|---|---|
+| Layout | A controller-and-trackpad template with the trackpad click as left mouse works. After switching to it, a tap on the touchscreen stopped working until a restart; changing the controller settings in Steam fixed it again. Cause unknown (Steam Input); the game only sees the events Steam sends |
+| Heat | Warm in the middle after 20 min on Leistung at about 45 fps. Try Optionen › Akkusparen (30 fps, pixel ratio 1) and, outside the game, Steam's Quick Access › Performance: frame limit 30 or 40 and a lower TDP limit. Hardware check row in `docs/tasks/pt-hardware-checks.md` |
+

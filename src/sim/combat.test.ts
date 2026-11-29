@@ -3,7 +3,7 @@ import { mitteMap } from '../data/mitte';
 import { charlottenburgMap } from '../data/charlottenburg';
 import { ENEMIES, THREAT } from '../data/enemies';
 import { mapLevel } from '../data/map';
-import { chain, hurtPlayer, killEnemy, STATUS, strike } from './combat';
+import { chain, hurtPlayer, killEnemy, NOVICE, noviceFactor, STATUS, strike } from './combat';
 import { spawnEnemy } from './enemies';
 import { createSim, stepSim } from './sim';
 import { NO_INPUT, type Sim, type SimEvent } from './types';
@@ -186,3 +186,18 @@ describe('first steps in Köpenick (Johannes 2026-11-21)', () => {
     expect(c.player.state).toBe('dead');
   });
 });
+
+describe('first Köpenick run (NOVICE)', () => {
+  it('eases enemy life in the first fights only, and not once Köpenick is freed', () => {
+    const s = createSim({});
+    s.level.mapId = 'koepenick';
+    s.run.index = 0;
+    expect(noviceFactor(s).life).toBe(NOVICE.life[0]);
+    s.run.index = NOVICE.life.length;
+    expect(noviceFactor(s).life).toBe(1);
+    s.run.index = 0;
+    s.inventory.camp = { ...(s.inventory.camp ?? {}), freed: [0] } as typeof s.inventory.camp;
+    expect(noviceFactor(s).life).toBe(1);
+  });
+});
+
