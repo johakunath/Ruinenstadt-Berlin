@@ -292,7 +292,7 @@ const DEFS: Record<EnemyKind, Omit<EnemyDef, 'classes'>> = {
     reach: 3.0, halfAngle: 70 * DEG, damage: 30, knockbackTaken: 0.2, poise: true, weight: 0, boss: true,
   },
   rex: {
-    kind: 'rex', name: 'Der Rex', body: 'rex', ai: 'rex', res: 'brand', radius: 1.25, scale: 1, hp: 3600, speed: 2.7,
+    kind: 'rex', name: 'Der Rex', body: 'rex', ai: 'rex', res: 'brand', radius: 1.25, scale: 1, hp: 3000, speed: 2.7,
     attackRange: 3.1, windup: 0.75, active: 0.16, recovery: 0.9,
     reach: 3.8, halfAngle: 50 * DEG, damage: 34, knockbackTaken: 0.1, poise: true, weight: 0, boss: true,
   },
@@ -611,7 +611,9 @@ export const BOSS = {
   summon: { wind: 0.7, spread: 60 * PX, maxAdds: 8 },
   feldwebel: { charge: [5, 7], summon: 9, adds: 3 },
   waechter: { barrage: 5, ring: 7.5, slam: 4.5, shots: 12, extra: 4 },
-  rex: { charge: [4.2, 3], roar: 8, tail: 5, tailRadius: 110 * PX, tailWind: 0.8, raptorsEvery: 3 },
+  // Playtest 2026-11-29 (tablet): the tail circle took too much life for a melee hero who has to stand close.
+  // Was 1.0 of his hit with the slam floor (25 % of max life) every 5 s.
+  rex: { charge: [4.2, 3], roar: 8, tail: 5, tailRadius: 110 * PX, tailWind: 0.8, tailDamage: 0.65, tailFloor: 0.15, raptorsEvery: 3 },
   // Playtest 2026-11-18 (too easy, boring): charges when the hero keeps away, a second ring in rage, four men per call.
   hauptmann: { slam: 3.6, charge: [4, 5.5] as [number, number], chargeFrom: 6, ring: 5, ringGap: 0.7, summon: 9, adds: 4, shots: 16 },
   // M12b Xhain. Cooldowns in seconds (rage makes them tick ×1.35 faster, as for every boss).

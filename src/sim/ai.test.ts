@@ -1855,6 +1855,23 @@ describe('Wedding roster (M18, spec m12e)', () => {
     expect(y.sp?.kind).not.toBe('volley');
   });
 
+  it('Der Rex tail circle hits softer than the Hauptgericht one (playtest 2026-11-29)', () => {
+    const tail = (kind: 'rex' | 'hauptgericht') => {
+      const s = fresh();
+      const e = put(s, kind, 0, 2);
+      e.hp = e.maxHp = 1e6;
+      still(e);
+      e.cd = [99, 99, 0];
+      stepSim(s, NO_INPUT);
+      return { z: s.threats.zones.find((q) => q.kind === 'tail')!, e };
+    };
+    const r = tail('rex'), h = tail('hauptgericht');
+    expect(r.z.floor).toBe(BOSS.rex.tailFloor);
+    expect(h.z.floor).toBe(BOSS.slam.floor);
+    expect(r.z.damage / (r.e.def.damage * r.e.dmgMul)).toBeCloseTo(BOSS.rex.tailDamage, 5);
+    expect(h.z.damage / (h.e.def.damage * h.e.dmgMul)).toBeCloseTo(1, 5);
+  });
+
   it('Das Hauptgericht sweeps a ring round itself with the spit, roars, charges, and calls no raptors', () => {
     const s = fresh();
     const e = put(s, 'hauptgericht', 0, 2);

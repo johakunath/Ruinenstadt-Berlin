@@ -225,7 +225,7 @@ function begin(sim: Sim, e: Enemy, kind: SpecialKind, queued = false): void {
       addZone(sim, { x: p.x, z: p.z, r: BOSS.slam.radius, t: k.wind, max: k.wind, damage: damageOf(e, BOSS.slam.damage), floor: BOSS.slam.floor, kind: 'slam', src });
       break;
     case 'tail':
-      addZone(sim, { x: e.x, z: e.z, r: BOSS.rex.tailRadius, t: k.wind, max: k.wind, damage: damageOf(e, 1), floor: BOSS.slam.floor, kind: 'tail', src });
+      addZone(sim, { x: e.x, z: e.z, r: BOSS.rex.tailRadius, t: k.wind, max: k.wind, damage: damageOf(e, e.kind === 'rex' ? BOSS.rex.tailDamage : 1), floor: e.kind === 'rex' ? BOSS.rex.tailFloor : BOSS.slam.floor, kind: 'tail', src });
       break;
     case 'barrage': {
       const B = BOSS.barrage;

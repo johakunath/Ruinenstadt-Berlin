@@ -1012,7 +1012,7 @@ function buildFerryBoat(mats: MapMats, width: number): Group {
 }
 
 /** Top of a fixed bridge deck over the ground plane. */
-const DECK_TOP = 0.05;
+export const DECK_TOP = 0.05;
 
 function buildBridges(m: MapDef, chunkOf: (x: number, z: number) => ChunkBuilder, boats: Array<{ lane: FerryLane; group: Group }>): void {
   for (const br of m.bridges) {

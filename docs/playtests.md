@@ -2,6 +2,16 @@
 
 Newest first. 2D history: `docs/playtests.md` in `johakunath/Ruinenstadt`.
 
+## 2026-11-29 · Köpenick start, Rex, Steam Deck (Johannes, Tab S9 and Steam Deck)
+
+| Point | Finding | Answer |
+|---|---|---|
+| Start | Köpenick north of the Spree drags: enemies take long to fall, one death; easy only after a rare weapon (40 instead of 10 damage) and two or three matching set pieces | First run only: enemy life ×0.6 rising to full by the sixth fight (`NOVICE.life`); `docs/balance.md` › Gentler start |
+| Rex | Too hard: had to kite and regenerate, the circle attack takes a lot, little damage gets through; the Hauptmann afterwards much easier | Life 3600 → 3000, tail circle 0.65 of his hit with a 15 % floor (was 1.0 and 25 %) |
+| Dammbrücke | Rails gone on the bridge north of the Rathaus | The street ribbon on a bridge deck lay 2.5 cm over the rails; rails and tram now sit on the ribbon (`TRAM_BRIDGE_DECK` 0.075) |
+| Heat | Steam Deck warm in the middle after 20 min on Leistung (about 45 fps) | Test Akkusparen (30 fps) and Steam's frame limit; hardware check row added. P1b (draw calls −50 %) waits for this measurement |
+| Deck touch | After switching the Steam layout to a controller-and-trackpad template (trackpad click as left mouse) a tap on the touchscreen stopped working; it came back after a restart and again after changing the controller settings in Steam | Steam Input, not the game (the page only sees what Steam sends). Noted in `docs/steam-deck.md` |
+
 ## 2026-11-20 evening · Xhain, U8, Alexanderplatz (Johannes, Tab S9 touch, phone, PC pad; telemetry review 2026-11-21)
 
 Live sheet: only two 3D player ids since the link went out (Johannes' PC and Tab S9), so no outside players yet. Telemetry review: [`telemetry/analysis-2026-11-21.md`](telemetry/analysis-2026-11-21.md).
