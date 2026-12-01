@@ -9,7 +9,7 @@
 // curve, mirrored side passages and a seeded order of the special stretches.
 // Meters, +X towards the end station. Tunnel enemies carry +25 % life (2D rule).
 import type { EncounterDef, Point, WaveDef, ZoneDef } from '../sim/level';
-import { Rng } from '../sim/math';
+import { Rng } from '../shared/math';
 import { ALEX_TIER, alexWaveTier } from './alexanderplatz';
 import type { BossKind, EnemyKind } from './enemies';
 import { waveTier } from './koepenick';

@@ -3,7 +3,7 @@
 // Ground plane: +X east, +Z south (toward the camera). Units are meters.
 import type { Collider } from '../sim/collide';
 import { Level } from '../sim/level';
-import { DEG } from '../sim/math';
+import { DEG } from '../shared/math';
 
 export type FacadeStyle = 'altbau' | 'yardWall';
 export type PlasterTone = 'cream' | 'ochre' | 'oxblood';

@@ -1,7 +1,7 @@
 // Combat tuning. Start values from BACKLOG #35 (Combat flow) in the 2D repo; tuned by playing in gate 2.
 // All times in seconds, distances in meters, angles in radians relative to the facing direction
 // (negative = the character's right, positive = left).
-import { DEG } from '../sim/math';
+import { DEG } from '../shared/math';
 import type { WeaponKindId } from './items';
 
 export type HitWeight = 'light' | 'heavy';

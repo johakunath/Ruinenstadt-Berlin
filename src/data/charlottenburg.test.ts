@@ -10,7 +10,7 @@ import { EDGE_FRONT, propCollider } from './courtyard';
 import { areaAt, generateLots, generateProps, heightAt, inPoly, isWater, onStair, LAMP_CURB, landmarkColliders, LIGHT_PROPS, lightCover, lineDist, mapLevel, onBridge, OPEN_PARTS, SAME_KIND_GAP, streetDist, type Landmark, type MapDef } from './map';
 import type { Lot } from './map';
 import type { Level } from '../sim/level';
-import { Rng } from '../sim/math';
+import { Rng } from '../shared/math';
 import { freeSpot } from '../sim/reach';
 import { createSim, stepSim } from '../sim/sim';
 import { simFromSave, snapshot } from '../sim/save';

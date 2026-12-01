@@ -11,7 +11,7 @@
 // Meters, +X east, +Z south, origin about the map centre. `scale` stretches distances only.
 import { THREAT, type BossKind, type EnemyKind, lateTier } from './enemies';
 import type { EncounterDef, WaveDef, ZoneDef } from '../sim/level';
-import { DEG } from '../sim/math';
+import { DEG } from '../shared/math';
 import { ellipse, type Area, type Landmark, type MapDef, type Pt, type River, type Street } from './map';
 import type { Prop } from './courtyard';
 import { lane } from './koepenick';
