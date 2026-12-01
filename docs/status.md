@@ -44,7 +44,7 @@ What is in the game now. Updated 2026-12-01. Next work: `docs/migration.md` › 
 
 ## Latest (2026-12-01)
 
-- Code audit refactor, no change in play: the largest files are split by job (enemy bodies, map data, map rendering, paint textures, enemy AI), `main.ts` hands its work to a new `src/game` layer, and sim math moved to `src/shared`. An unusable save is kept under `.broken` instead of being lost. `npm run coverage` reports test coverage. Map: `docs/architecture.md`.
+- Code audit refactor, no change in play: the largest files are split by job (enemy bodies, map data, map rendering, paint textures, enemy AI, the Xhain set and the Ku'damm and City West sights), `main.ts` hands its work to a new `src/game` layer, and sim math moved to `src/shared`. An unusable save is kept under `.broken` instead of being lost. `npm run coverage` reports test coverage. Map: `docs/architecture.md`.
 
 ## 2026-11-25
 
