@@ -44,9 +44,13 @@ export function backupSave(s: SaveV1, slot: Slot = activeSlot()): void {
 function keepBroken(text: string, slot: Slot): void {
   try { localStorage.setItem(slotKey(slot) + '.broken', text); } catch { /* no copy */ }
 }
+/** Copies the stored save text to `.broken` before the caller drops the part of it that would not load. */
+export function keepBrokenSave(slot: Slot = activeSlot()): void {
+  try { const text = localStorage.getItem(slotKey(slot)); if (text) keepBroken(text, slot); } catch { /* no copy */ }
+}
 /** Removes a save that parsed but could not be loaded into the game; its text stays under `.broken`. */
 export function discardBrokenSave(slot: Slot = activeSlot()): void {
-  try { const text = localStorage.getItem(slotKey(slot)); if (text) keepBroken(text, slot); } catch { /* no copy */ }
+  keepBrokenSave(slot);
   clearSave(slot);
 }
 export function clearSave(slot: Slot = activeSlot()): void {

@@ -299,7 +299,7 @@ export function updatePlayer(sim: Sim, inp: SimInput): void {
     // Brief slow after taking a hit instead of a stun: attacks and dodges are never interrupted.
     // M20: wading through the flooded tunnel stretch (2D `P.wet`).
     // M15: rooted (no walking) or in the Weltzeituhr's Stillstand (half speed).
-    const slow = (p.hurtT < PLAYER.hitStun ? 0.45 : 1) * (sim.abilities.guard > 0 ? POWER.gully.slow : 1) * sim.level.speedAt(p.x, p.z)
+    const slow = (p.hurtT < PLAYER.hitStun ? PLAYER.hitSlow : 1) * (sim.abilities.guard > 0 ? POWER.gully.slow : 1) * sim.level.speedAt(p.x, p.z)
       * (p.root > 0 ? 0 : 1) * (p.slowT > 0 ? BOSS.weltzeituhr.stillSlow : 1);
     const tx = inp.moveX * scale * PLAYER.speed * sim.stats.moveSpeed * slow;
     const tz = inp.moveZ * scale * PLAYER.speed * sim.stats.moveSpeed * slow;

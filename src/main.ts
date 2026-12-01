@@ -37,6 +37,7 @@ import { MAP_SUB, wonLink, type MapId } from './ui/maps';
 import { areaAt } from './data/map';
 import { pickIsHere, titleNet } from './ui/title-net';
 import { Minimap } from './ui/minimap';
+import { keepBrokenSave } from './save';
 import { Telemetry, VERSION } from './telemetry';
 import { LootLabels } from './ui/loot-labels';
 import { DamageNumbers } from './ui/damage-numbers';
@@ -178,7 +179,7 @@ export function newGame(): void {
   // A wiped save keeps no other map's checkpoint either (Codex review).
   saves.wipe();
   sim = createSim({ seed: (opts.seed += 1), stress: opts.stress, level, difficulty });
-  renderer?.reset(sim);
+  renderer.reset(sim);
   ui.setResume(null, difficulty);
   saves.writeFresh(sim);
   start();
@@ -198,7 +199,6 @@ function abortRun(): void {
   sim = createSim({ difficulty: sim.difficulty, seed: (opts.seed += 1), stress: opts.stress, level, equipment: sim.equipment, statContext: profileOf(sim).statContext, inventory: sim.inventory });
   renderer?.reset(sim);
   ui.setResume(resumeLabel(), difficulty);
-showTunnelButton();
   ui.showTitle(); showTunnelButton();
 }
 let deadFor = 0;
@@ -226,7 +226,14 @@ const ui = new Ui(opts, {
   onResume: () => {
     const save = saves.save;
     if (!save?.run) return;
-    try { sim = simFromSave(save, { seed: save.run.rng, stress: 0, level }, true); } catch (err) { console.warn('Save unbrauchbar', err); return; }
+    try { sim = simFromSave(save, { seed: save.run.rng, stress: 0, level }, true); } catch (err) {
+      // The checkpoint does not load (the profile did, at start-up): keep its text, drop the run, hide the dead button.
+      console.warn('Save unbrauchbar', err);
+      keepBrokenSave();
+      saves.dropRun(difficulty);
+      ui.setResume(null, difficulty);
+      return;
+    }
     renderer?.reset(sim);
     start(true);
   },
@@ -490,8 +497,7 @@ const menuBtn = document.getElementById('menu-btn')!;
 let last = performance.now();
 let acc = 0;
 
-/** 60 fps cap: the sim steps at 60 Hz, so faster frames only heat the tablet (playtest 2026-11-15, 90+ fps on the Tab S9). */
-/** Frame cap: 60 fps, 30 with Akkusparen. */
+/** Frame cap: 60 fps, 30 with Akkusparen. The sim steps at 60 Hz, so faster frames only heat the tablet (playtest 2026-11-15, 90+ fps on the Tab S9). */
 let FRAME_MS = 1000 / (opts.eco ? 30 : 60);
 /** Frames left until the next draw behind a still overlay (trade, blessing, cards). */
 let stillSkip = 0;

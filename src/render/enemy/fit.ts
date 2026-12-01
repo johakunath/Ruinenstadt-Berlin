@@ -1,4 +1,4 @@
-// ---------------------------------------------------------------- WP5 step 3: clothes fitted to the body
+// WP5 step 3: clothes fitted to the body (`BodyFit`, rings, `fitCoat`, `modelQuat`).
 
 import { BufferGeometry, Float32BufferAttribute, Matrix4, type Object3D, Quaternion, type SkinnedMesh, Vector3 } from 'three';
 import { lerp } from '../../sim/math';

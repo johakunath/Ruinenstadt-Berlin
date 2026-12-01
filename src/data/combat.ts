@@ -103,6 +103,8 @@ export const PLAYER = {
   },
   /** Flinch after taking a hit; dodge cancels it. */
   hitStun: 0.22,
+  /** Walk speed factor while the hit flinch (`hitStun`) lasts. */
+  hitSlow: 0.45,
   /** No second hit for this long after one landed. */
   hitGrace: 0.55,
   /** No hit takes more than this share of max HP (rule carried over from the 2D game). */

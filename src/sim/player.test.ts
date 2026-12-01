@@ -60,8 +60,7 @@ describe('walking', () => {
     const sim = arena();
     sim.player.hurtT = 0;
     run(sim, 6, input({ moveX: 1 }));
-    // player.ts: the flinch slow is 0.45 of the running speed.
-    expect(speed(sim)).toBeCloseTo(full(sim) * 0.45, 5);
+    expect(speed(sim)).toBeCloseTo(full(sim) * PLAYER.hitSlow, 5);
     run(sim, secs(PLAYER.hitStun), input({ moveX: 1 }));
     expect(speed(sim)).toBeCloseTo(full(sim), 5);
   });
