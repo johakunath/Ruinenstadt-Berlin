@@ -200,7 +200,7 @@ Not part of WP4: there the models follow the painted icons, and Codex repaints t
 | Job | Route |
 |---|---|
 | Weapon and prop models | Code: procedural geometry in TypeScript like `src/render/weapons.ts`, merged per material |
-| Colours and simple surfaces | Code: vertex colours, code-painted canvas textures (`src/render/paint.ts`) |
+| Colours and simple surfaces | Code: vertex colours, code-painted canvas textures (`src/render/paint/`) |
 | UI glyphs, set marks | Code: SVG |
 | Effects (glow, trails, flashes) | Code: emissive parts, instanced sprites on `FX_LAYER`, no new lights |
 | Painted texture images, painted icons | Local first (FLUX.2 klein on the PC, `docs/local-ai-assets.md` W1 to W3; Codex paused 2026-11-23, no fallback); Claude does the performance integration (`docs/asset-pipeline.md`) |

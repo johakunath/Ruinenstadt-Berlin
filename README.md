@@ -1,6 +1,6 @@
 # Ruinenstadt Berlin
 
-3D-Loot-ARPG im Berlin nach dem Zusammenbruch. Stand: Gate 1, ein Köpenicker Hinterhof bei Nacht.
+3D-Loot-ARPG im Berlin nach dem Zusammenbruch. Stand: sechs Bezirke (Köpenick, Xhain, Alexanderplatz, Mitte, Charlottenburg, Wedding), Tunnel, Lager und der Fernsehturm als Finale.
 
 Spielen: https://johakunath.github.io/Ruinenstadt-Berlin/
 
@@ -20,6 +20,10 @@ npm install
 
 ```bash
 npm run dev
+```
+
+```bash
+npm run check
 ```
 
 Projektregeln: [CLAUDE.md](CLAUDE.md). Plan: [docs/plan-3d.md](docs/plan-3d.md). Stand: [docs/status.md](docs/status.md). Lizenzen: [assets/LICENSES.md](assets/LICENSES.md).

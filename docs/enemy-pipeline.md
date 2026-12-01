@@ -2,7 +2,7 @@
 
 Index of every enemy, elite, boss and NPC with its 3D body and Kodex image, so gaps are visible at a glance.
 Rule: every session that touches enemy bodies, animations, Kodex art or textures updates this file.
-Legend: **female+gear** = `assets/characters/human2.glb` (H3: UBC Superhero_Female, the hero's proportions; Spreehexe, Wurzel-Mutter) with code gear; **human+gear** = `assets/characters/human1.glb` (H3: the zombie's body without the zombie repaint, boots; male humanoid bosses) with the same code gear; **zombie+gear** = `assets/characters/zombie.glb` rig with code gear and tints (`gearFor`, `TINTS`, `CLOTH`, `SHAPE` in `src/render/enemies.ts`); **GLB** = own converted model; **code** = built from primitives. Refined: `final` (accepted look), `ok` (own shape, reads right), `placeholder` (task file says so, or base body with a recolour). Status as of 2026-11-19 (WP5, `docs/tasks/wp5-enemies.md`).
+Legend: **female+gear** = `assets/characters/human2.glb` (H3: UBC Superhero_Female, the hero's proportions; Spreehexe, Wurzel-Mutter) with code gear; **human+gear** = `assets/characters/human1.glb` (H3: the zombie's body without the zombie repaint, boots; male humanoid bosses) with the same code gear; **zombie+gear** = `assets/characters/zombie.glb` rig with code gear and tints (`gearFor` in `src/render/enemy/gear.ts`; `TINTS`, `CLOTH`, `SHAPE` in `src/render/enemy/tables.ts`); **GLB** = own converted model; **code** = built from primitives. Refined: `final` (accepted look), `ok` (own shape, reads right), `placeholder` (task file says so, or base body with a recolour). Status as of 2026-11-19 (WP5, `docs/tasks/wp5-enemies.md`).
 
 ## Summary
 
@@ -24,7 +24,7 @@ Legend: **female+gear** = `assets/characters/human2.glb` (H3: UBC Superhero_Fema
 - KA A2 (2026-11-25, `docs/tasks/kit-texture-atlas.md`): the shared kit atlas `assets/textures/enemies/kit.webp` paints the baked filo (layers on the sides, baked crust on the tops) and brass (tarnish) of every paint-mode body, 0 draw calls. Visible on the Baklava-Brocken and the Hauptgericht (Kodex E23 and X25 rendered again), soft tarnish on the samovar; brass on small parts (buttons, crowns) shows no change at game scale. A3 the same day: dirty veined ear skin on the Rattenmutter's ears and nose (Kodex X06 rendered again); mirror and tea glass tried and dropped (parts too small). [Proof](proof/t10-kit/).
 - Bodies: 22 kinds on the zombie rig (2 without own gear: walker, runner), 4 with an own GLB, 7 code-built. None is marked `final`.
 - WP5 fix: zombie-rig gear is now built in the idle pose (`EnemyView.inIdle`); before, it took the pose the pooled view held (often a death pose), so helmets, caps, speakers, torch and lantern sat tilted.
-- WP5 step 3 (H2): coats are fitted to the skinned body at build time (`BodyFit`, `fitCoat` in `src/render/enemies.ts`): ring shells per bone, skirts open at the front and hang (`hangSkirts`). Reuse them for any new coat on the zombie rig.
+- WP5 step 3 (H2): coats are fitted to the skinned body at build time (`BodyFit`, `fitCoat` in `src/render/enemy/fit.ts`): ring shells per bone, skirts open at the front and hang (`hangSkirts`). Reuse them for any new coat on the zombie rig.
 - Kodex (2026-11-20, Johannes' playtest): every enemy and boss portrait (E, X) and the four elite portraits (L, a Brocken with the mod's tint and a rim light in its colour) are renders of the in-game 3D bodies (`tools/kodex-portraits.mjs`), so all 40 Kodex kinds match their body; the painted 2D and Codex busts are replaced (in git history). SVG glyphs remain as fallbacks. Survivor portraits S01 to S07 are unchanged.
 - Voices (S3, WP5 step 4): the 16 human, robot and machine bosses each say three lines (`assets/voices/<kind>-<trigger>.ogg`: start, rage, signature special; table in `tools/voices.mjs`, rules in `src/audio/voices.ts`). No voice: the Rex and every normal kind. New boss: add its three lines and its `SIGNATURE` entry.
 - Zombie skin (LA4, 2026-11-25): the T8 decay tile (cracks, veins, bruises) is multiplied over the `zombie.glb` skin atlas at build time (`decay()` in `tools/character-lib.mjs`, repeat 1.5, strength 0.85), so every kind on the zombie body and its Kodex portrait has it; 0 draw calls, +37 KB. [Before and after](proof/la4-zombie-skin/before-after.jpg), [game camera](proof/la4-zombie-skin/game-camera.jpg).
@@ -97,7 +97,7 @@ Maps: K Köpenick, X Xhain, T tunnels, A Alexanderplatz, M Mitte, C Charlottenbu
 | Dr. Ahmet, Mira, Jonas, Oma Gerda, Lin, Kalle | survivors | NPC | camp | `hero.glb` + per-station dress (`dress` in `src/render/camp-stations.ts`) | placeholder | S01 to S06 | unverified | compare busts | P3 |
 | Ilse | kom keeper | NPC | camp | `hero.glb` + olive cap, red armband, clipboard | placeholder | S07 (camp) | unverified | Kodex entry | P3 |
 
-Sources: kinds and bodies `src/data/enemies.ts` (`ENEMIES[].body`), gear `gearFor` in `src/render/enemies.ts` and `src/render/enemies-alex.ts`, portraits `ENEMY_PORTRAIT` in `src/ui/menu.ts`, licences `assets/LICENSES.md`. "Placeholder" for zombie-rig bosses follows `docs/tasks/m12b-xhain-enemies.md` and `m12c-mitte-enemies.md`; for Köpenick and tunnel bosses it is a judgment (no task note).
+Sources: kinds and bodies `src/data/enemies.ts` (`ENEMIES[].body`), gear `gearFor` in `src/render/enemy/gear.ts` (families in `src/render/enemy/gear-*.ts`) and `src/render/enemies-alex.ts`, portraits `ENEMY_PORTRAIT` in `src/ui/menu.ts`, licences `assets/LICENSES.md`. "Placeholder" for zombie-rig bosses follows `docs/tasks/m12b-xhain-enemies.md` and `m12c-mitte-enemies.md`; for Köpenick and tunnel bosses it is a judgment (no task note).
 
 ## Priorities
 
@@ -121,7 +121,7 @@ Sources: kinds and bodies `src/data/enemies.ts` (`ENEMIES[].body`), gear `gearFo
 
 | Job | Route |
 |---|---|
-| Gear, colours, proportions, procedural bodies (crow, rat, drone, Kernspeier, Koloss) | Code: `src/render/enemies.ts`, `src/render/enemies-alex.ts` (one material per colour, parts merged) |
+| Gear, colours, proportions, procedural bodies (crow, rat, drone, Kernspeier, Koloss) | Code: `src/render/enemy/*.ts` (`EnemyView` in `src/render/enemies.ts`), `src/render/enemies-alex.ts` (one material per colour, parts merged) |
 | New creature or mech from a CC0 pack | Node conversion: `tools/build-creatures.mjs` (FBXLoader, bake to meters, vertex-colour repaint, glTF export); licence row in `assets/LICENSES.md` |
 | Painted textures and painted busts | Local first (FLUX.2 klein, `docs/local-ai-assets.md`; Codex paused 2026-11-23, no fallback); Claude does the performance integration |
 | Rigid boss parts on one bone (rat head, helmets, sunflower head) | Image-to-3D (Pixal3D) plus Blender clean-up, fixed to the bone like rigid gear (`docs/local-ai-assets.md` W4 to W6) |

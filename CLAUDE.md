@@ -52,6 +52,7 @@ Folders, their rules and where each system lives: `docs/architecture.md` (read t
 |---|---|
 | `npm run dev` | Dev server |
 | `npm run check` | Type check, unit tests, build |
+| `npm run coverage` | Unit tests with v8 coverage (text summary and `coverage/index.html`) |
 | `npm run e2e` | Playwright smoke test against the built game (`npm run build` first) |
 | `npm run assets` | Rebuild `assets/characters/zombie.glb` and `anims.glb` from `assets-src/` (`tools/fetch-assets.sh` downloads it) |
 | `npm run assets:human` | Rebuild `assets/characters/human1.glb` and `human2.glb` (human boss bases) from `assets-src/` |
