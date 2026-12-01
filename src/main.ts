@@ -68,7 +68,7 @@ import { PERKS, SHRINES } from './data/progression';
 import { contentMarks, EVENT_TEXT, talkTo } from './sim/runcontent';
 import { TalkPrompt } from './ui/talk';
 import type { DifficultyId } from './data/difficulty';
-import { clearSave, deviceClass, loadSave, writeSave } from './save';
+import { clearSave, deviceClass, discardBrokenSave, loadSave, writeSave } from './save';
 import { cloudSave } from './cloud';
 import type { Prop } from './data/courtyard';
 import { profileOf, simFromSave, snapshot, type SaveV1 } from './sim/save';
@@ -157,7 +157,7 @@ let difficulty: DifficultyId = save?.run ? save.difficulty : startScreen().diffi
 const cloud = cloudSave();
 function freshSim(): Sim {
   const base = { seed: opts.seed, stress: opts.stress, level, startAt: opts.startAt, spawn: opts.spawn };
-  try { if (save) return simFromSave(save, base, false); } catch (err) { console.warn('Save unbrauchbar', err); save = null; clearSave(); }
+  try { if (save) return simFromSave(save, base, false); } catch (err) { console.warn('Save unbrauchbar', err); save = null; discardBrokenSave(); }
   return createSim({ ...base, difficulty });
 }
 let sim: Sim = freshSim();
