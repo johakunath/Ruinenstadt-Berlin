@@ -1,6 +1,6 @@
 # Status
 
-What is in the game now. Updated 2026-11-25. Next work: `docs/migration.md` › Queue.
+What is in the game now. Updated 2026-12-01. Next work: `docs/migration.md` › Queue.
 
 ## In the game
 
@@ -42,7 +42,11 @@ What is in the game now. Updated 2026-11-25. Next work: `docs/migration.md` › 
 | Balance | A bot plays whole campaigns without a browser (`node tools/balance.mjs`, M14); numbers in `docs/balance.md` |
 | CI | Type check, unit tests, build, Playwright smoke, Pages deploy from `main` |
 
-## Latest (2026-11-25)
+## Latest (2026-12-01)
+
+- Code audit refactor, no change in play: the largest files are split by job (enemy bodies, map data, map rendering, paint textures, enemy AI, the Xhain set and the Ku'damm and City West sights), `main.ts` hands its work to a new `src/game` layer, and sim math moved to `src/shared`. An unusable save is kept under `.broken` instead of being lost. `npm run coverage` reports test coverage. Map: `docs/architecture.md`.
+
+## 2026-11-25
 
 - Charlottenburg's period posters have painted pictures (a fan dancer, Madame Dubarry, a mask, a juggler, an elephant, linen, boxers, a cyclist) under their lettering; the Ku'damm velvet, marble and glass and the Aquarium reliefs are painted. Wedding's signs are worn enamel and wood, the Beamtentor's capitals sit on real brick, the Magendoktor has a painted night watchman and a sticker door.
 

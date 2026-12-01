@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { colliderDistance } from '../sim/collide';
-import { Rng } from '../sim/math';
+import { Rng } from '../shared/math';
 import { koepenickMap } from './koepenick';
 import { generateLots, inPoly, lineDist, lotColliders, lotOutline, lotOutlineLocal, lotPieces, pickLotShape, polyEdgeDist, type Lot } from './map';
 

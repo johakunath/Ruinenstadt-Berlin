@@ -10,7 +10,7 @@
 // for side branches. Meters, +X east, +Z south, origin the map centre. `scale` stretches distances only.
 import { THREAT, type BossKind, type EnemyKind, lateTier } from './enemies';
 import type { EncounterDef, WaveDef, ZoneDef } from '../sim/level';
-import { DEG } from '../sim/math';
+import { DEG } from '../shared/math';
 import { type Area, type Bridge, type Landmark, type MapDef, type Pt, type River, type Street, type Viaduct } from './map';
 import type { Prop } from './courtyard';
 import { lane } from './koepenick';

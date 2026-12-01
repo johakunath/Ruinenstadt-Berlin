@@ -15,7 +15,7 @@
 // map), Tee-Ifrit, Baklava-Brocken, Teppichschlinger; the four Wedding bosses.
 import { THREAT, type BossKind, type EnemyKind, lateTier } from './enemies';
 import type { EncounterDef, WaveDef, ZoneDef } from '../sim/level';
-import { DEG } from '../sim/math';
+import { DEG } from '../shared/math';
 import { SAME_KIND_GAP, type Area, type Bridge, type Landmark, type MapDef, type Pt, type River, type Street, type Viaduct, type Wall, type Lot, type Hill } from './map';
 import type { Prop } from './courtyard';
 import { lane } from './koepenick';

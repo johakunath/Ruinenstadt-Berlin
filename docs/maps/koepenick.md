@@ -77,7 +77,7 @@ Route about 840 m of pure running (v1 about 1380 m by the same measure), roughly
 | Riesenrad-Plattform | Terrace with retaining wall, stairs east (to the Rex arena) and south | 2.4 m |
 | Kirchhügel (St. Laurentius) | Terrace above the Rathausplatz, stairs west (to the final arena) and north | 1.8 m |
 
-The sim stays 2D: walls and stair sides are blocked cells; the renderer lifts ground, buildings, props and characters (`heightAt` in `src/data/map.ts`, `src/render/ground.ts`).
+The sim stays 2D: walls and stair sides are blocked cells; the renderer lifts ground, buildings, props and characters (`heightAt` in `src/data/map-geom.ts`, `src/render/ground.ts`).
 
 The zone 1 boss is Der Feldwebel (the Hauptmann's sergeant, 1906): Der Schaffner stays the U-Bahn tunnel boss as in the 2D game.
 

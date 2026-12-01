@@ -1,7 +1,7 @@
 // Combat tuning. Start values from BACKLOG #35 (Combat flow) in the 2D repo; tuned by playing in gate 2.
 // All times in seconds, distances in meters, angles in radians relative to the facing direction
 // (negative = the character's right, positive = left).
-import { DEG } from '../sim/math';
+import { DEG } from '../shared/math';
 import type { WeaponKindId } from './items';
 
 export type HitWeight = 'light' | 'heavy';
@@ -103,6 +103,8 @@ export const PLAYER = {
   },
   /** Flinch after taking a hit; dodge cancels it. */
   hitStun: 0.22,
+  /** Walk speed factor while the hit flinch (`hitStun`) lasts. */
+  hitSlow: 0.45,
   /** No second hit for this long after one landed. */
   hitGrace: 0.55,
   /** No hit takes more than this share of max HP (rule carried over from the 2D game). */

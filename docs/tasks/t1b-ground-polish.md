@@ -10,7 +10,7 @@ Status: built 2026-11-26 (scope 1 to 4, with backlog P47). Open for Johannes: ra
 | 3 | Images decode on the main thread after the run started: possible hitch in the first seconds | `src/render/ground-textures.ts:14` |
 | 4 | Litter atlas: transparent pixels are near black, so mipmaps with `alphaTest` can show dark fringes | `assets/textures/koepenick/litter.webp` |
 | 5 | Leaf floor is busy with a regular pattern across the screen | `docs/proof/t1-ground/after-forest-leistung.jpg` |
-| 6 | Rail heads blow out to a white streak near lamps (`metalness 0.6, roughness 0.34` plus bloom) | `src/render/map-world.ts:123`, `docs/proof/tram-rails/comparison-leistung.jpg` |
+| 6 | Rail heads blow out to a white streak near lamps (`metalness 0.6, roughness 0.34` plus bloom) | `railSteel` in `src/render/map/mats.ts`, `docs/proof/tram-rails/comparison-leistung.jpg` |
 
 ## Scope
 1. (Codex) Regenerate paving without a unique missing plate; keep the dark joints the shader needs. Soften the leaf floor contrast. 2 × 2 repeat test images as in T1.

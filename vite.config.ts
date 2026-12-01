@@ -15,5 +15,10 @@ export default defineConfig({
   base: './',
   define: { __BUILD__: JSON.stringify(build()) },
   build: { target: 'es2022', chunkSizeWarningLimit: 1200, assetsInlineLimit: 0 },
-  test: { include: ['src/**/*.test.ts'], environment: 'node' },
+  test: {
+    include: ['src/**/*.test.ts'],
+    environment: 'node',
+    // `npm run coverage`: text table plus coverage/index.html. Render and UI are covered by the smoke test, not here.
+    coverage: { provider: 'v8', include: ['src/**/*.ts'], exclude: ['src/**/*.test.ts', 'src/**/*.test-helpers.ts'], reporter: ['text-summary', 'html', 'json-summary'] },
+  },
 });

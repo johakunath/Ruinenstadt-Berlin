@@ -12,7 +12,7 @@
 // Zoo gates keep their size (parts are placed relative to one anchor, so they stay joined at every scale).
 import { THREAT, type BossKind, type EnemyKind, lateTier } from './enemies';
 import type { EncounterDef, WaveDef, ZoneDef } from '../sim/level';
-import { DEG } from '../sim/math';
+import { DEG } from '../shared/math';
 import { ellipse, type Area, type Bridge, type Landmark, type MapDef, type Pt, type River, type Stair, type Street, type Terrace, type Viaduct, type Wall } from './map';
 import type { Prop } from './courtyard';
 import { lane } from './koepenick';

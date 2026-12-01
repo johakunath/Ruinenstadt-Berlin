@@ -24,8 +24,14 @@ export function setActiveSlot(slot: Slot): void {
   try { localStorage.setItem(SLOT_KEY, String(slot)); } catch { /* stays on slot 1 */ }
 }
 
+/** A stored save that no longer parses (damaged, or a format this build does not read) is kept under `.broken` first. */
 export function loadSave(slot: Slot = activeSlot()): SaveV1 | null {
-  try { return parseSave(localStorage.getItem(slotKey(slot))); } catch { return null; }
+  try {
+    const text = localStorage.getItem(slotKey(slot));
+    const s = parseSave(text);
+    if (!s && text) keepBroken(text, slot);
+    return s;
+  } catch { return null; }
 }
 export function writeSave(s: SaveV1, slot: Slot = activeSlot()): void {
   try { localStorage.setItem(slotKey(slot), JSON.stringify(s)); } catch { /* no save */ }
@@ -33,6 +39,19 @@ export function writeSave(s: SaveV1, slot: Slot = activeSlot()): void {
 /** The previous local save of a slot, kept when a cloud save replaces it. */
 export function backupSave(s: SaveV1, slot: Slot = activeSlot()): void {
   try { localStorage.setItem(slotKey(slot) + '.backup', JSON.stringify(s)); } catch { /* no backup */ }
+}
+/** The raw text of a save the game could not use, so it is never lost by the next write (one per slot, newest wins). */
+function keepBroken(text: string, slot: Slot): void {
+  try { localStorage.setItem(slotKey(slot) + '.broken', text); } catch { /* no copy */ }
+}
+/** Copies the stored save text to `.broken` before the caller drops the part of it that would not load. */
+export function keepBrokenSave(slot: Slot = activeSlot()): void {
+  try { const text = localStorage.getItem(slotKey(slot)); if (text) keepBroken(text, slot); } catch { /* no copy */ }
+}
+/** Removes a save that parsed but could not be loaded into the game; its text stays under `.broken`. */
+export function discardBrokenSave(slot: Slot = activeSlot()): void {
+  keepBrokenSave(slot);
+  clearSave(slot);
 }
 export function clearSave(slot: Slot = activeSlot()): void {
   try { localStorage.removeItem(slotKey(slot)); } catch { /* no save */ }

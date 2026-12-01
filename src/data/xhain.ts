@@ -10,7 +10,7 @@
 // Meters, +X east, +Z south, origin at the Oberbaumbrücke. `scale` stretches distances only.
 import { THREAT, type BossKind, type EnemyKind, lateTier } from './enemies';
 import type { EncounterDef, WaveDef, ZoneDef } from '../sim/level';
-import { DEG } from '../sim/math';
+import { DEG } from '../shared/math';
 import { lineDist, type Area, type Bridge, type Landmark, type MapDef, type Pt, type RailYard, type River, type Stair, type Street, type Terrace, type Viaduct, type Wall } from './map';
 import type { Prop } from './courtyard';
 import { lane } from './koepenick';

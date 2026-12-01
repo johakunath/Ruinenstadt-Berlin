@@ -14,7 +14,7 @@
 // front and slams a marked circle, the Spiegelsouffleur cues the others on and throws shard fans; four revue bosses.
 // M18 Wedding (`docs/tasks/m12e-wedding-enemies.md`; 2D has nothing): feast beings on existing brains. The Tee-Ifrit lobs
 // tea glasses, the Baklava-Brocken blocks with a tray, the Teppichschlinger dives along a marked line; four bosses.
-import { DEG } from '../sim/math';
+import { DEG } from '../shared/math';
 import type { EnemyKind as ResKind } from './items';
 
 export type BossKind = 'feldwebel' | 'waechter' | 'rex' | 'hauptmann' | 'schaffner' | 'grenzer' | 'brandmeister' | 'rattenmutter' | 'spreehexe'

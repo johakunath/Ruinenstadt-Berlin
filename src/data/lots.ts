@@ -6,7 +6,7 @@
 import type { Prop } from './courtyard';
 import type { EnemyKind } from './enemies';
 import type { Lot, Pt } from './map';
-import { Rng } from '../sim/math';
+import { Rng } from '../shared/math';
 
 export type SpecialKind = 'hinterhof' | 'parkplatz' | 'kleingarten' | 'teich' | 'truemmer' | 'baustelle' | 'markt' | 'kirchhof'
   // M15 Alexanderplatz (GDR clockwork gardens): a greenhouse garden and a Plattenbau courtyard.
