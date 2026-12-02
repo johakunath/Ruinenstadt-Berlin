@@ -151,7 +151,8 @@ export function mitteMap(scale = 1): MapDef {
     { name: 'Alte Potsdamer Straße', kind: 'side', width: 7, block: true, pts: line([[-4, 104], [-12, 132]]) },
     { name: 'Linkstraße', kind: 'side', width: 7, block: true, pts: line([[4, 108], [4, 140], [4, 172]]) },
     { name: 'Reichpietschufer', kind: 'side', width: 7, pts: line([[-152, 174], [-88, 174], [60, 174]]) },
-    { name: 'Matthäikirchplatz', kind: 'path', width: 5, pts: line([[-100, 46], [-114, 80], [-118, 100]]) },
+    // West of the Philharmonie, not through it (2026-12-02).
+    { name: 'Matthäikirchplatz', kind: 'path', width: 5, pts: line([[-132, 44.6], [-132, 80], [-118, 100]]) },
     // M16b side passages: Checkpoint Charlie (cache), a Hinterhof off the Friedrichstraße (hidden blessing),
     // the yard behind the Arkaden (sleeping elite).
     { name: 'Checkpoint Charlie', kind: 'path', width: 6, pts: line([[150, 97], [150, 110], [150, 122]]) },

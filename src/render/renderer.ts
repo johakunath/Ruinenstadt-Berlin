@@ -356,6 +356,16 @@ export class GameRenderer {
   }
 
   /** Zoom: +1 farther, -1 nearer, 0 cycles through the three levels. */
+  /** Debug hook (`window.__game.teleport`): the camera and sky jump to (x, z) as on a lift ride. */
+  jumpTo(x: number, z: number): void {
+    this.cam.snap(x, z, groundY(x, z));
+    if (this.skyBlend) {
+      this.skyBlend.snap(x, z);
+      this.applySky(this.skyBlend.now);
+      this.scene.environment = this.envs![this.skyBlend.envZone]!;
+    }
+  }
+
   zoom(dir: number): void {
     this.cam.stepZoom(dir);
   }

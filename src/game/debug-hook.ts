@@ -20,6 +20,8 @@ declare global {
       /** Stops the automatic sim steps so a script can step by hand. */
       hold(on: boolean): void;
       step(input: Partial<SimInput>, steps: number): void;
+      /** Puts the hero at (x, z) and snaps camera and sky there (screenshot tools). */
+      teleport(x: number, z: number): void;
     };
   }
 }
@@ -42,6 +44,10 @@ export function installGameHook(g: GameHookSource): void {
     setLoadout: (equipment, context) => setLoadout(g.sim(), equipment, context),
     collectItem: item => collectItem(g.sim(), item),
     hold: (on) => g.hold(on),
+    teleport: (x, z) => {
+      Object.assign(g.sim().player, { x, z, px: x, pz: z });
+      g.renderer()?.jumpTo(x, z);
+    },
     step: (partial, steps) => {
       for (let i = 0; i < steps; i++) {
         stepSim(g.sim(), { ...NO_INPUT, ...partial });
