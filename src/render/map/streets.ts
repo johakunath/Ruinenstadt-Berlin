@@ -91,26 +91,21 @@ export function buildStreets(m: MapDef, mats: MapMats, chunkOf: (x: number, z: n
       }
       // Round joints at bends, and round caps where an end meets another street (square ends left wedges
       // and overlaps where one street turns into the next, Johannes 2026-12-02); dead ends of roads stay square, paths end round.
-      if (i === 1 && (s.kind === 'path' || roundEnd(others, ax, az, s.width / 2))) {
+      // The round joint lies on the ground vertex by vertex (rings every meter): a flat disc dug into
+      // one side of a slope and floated over the other (Müggelberge, Dino-Hügel; Johannes 2026-12-02).
+      // Normals follow the slope like the ribbons' (Codex review, PR 116), or the disc shows as a lit patch.
+      const disc = (cx: number, cz: number): void => {
         const r = s.width / 2;
-        const disc = new RingGeometry(0, r, 20, Math.max(1, Math.ceil(r)));
-        disc.rotateX(-Math.PI / 2);
-        const pos = disc.getAttribute('position');
-        for (let k = 0; k < pos.count; k++) pos.setY(k, ground(ax + pos.getX(k), az + pos.getZ(k)) + y + 0.001);
-        worldUv(disc, ax, az, 4);
-        chunkOf(ax, az).solid.of(mat).add(disc, new Matrix4().setPosition(ax, 0, az));
-      }
-      if (i < s.pts.length - 1 || s.kind === 'path' || roundEnd(others, bx, bz, s.width / 2)) {
-        // The round joint lies on the ground vertex by vertex (rings every meter): a flat disc dug into
-        // one side of a slope and floated over the other (Müggelberge, Dino-Hügel; Johannes 2026-12-02).
-        const r = s.width / 2;
-        const disc = new RingGeometry(0, r, 20, Math.max(1, Math.ceil(r)));
-        disc.rotateX(-Math.PI / 2);
-        const pos = disc.getAttribute('position');
-        for (let k = 0; k < pos.count; k++) pos.setY(k, ground(bx + pos.getX(k), bz + pos.getZ(k)) + y + 0.001);
-        worldUv(disc, bx, bz, 4);
-        chunkOf(bx, bz).solid.of(mat).add(disc, new Matrix4().setPosition(bx, 0, bz));
-      }
+        const g = new RingGeometry(0, r, 20, Math.max(1, Math.ceil(r)));
+        g.rotateX(-Math.PI / 2);
+        const pos = g.getAttribute('position');
+        for (let k = 0; k < pos.count; k++) pos.setY(k, ground(cx + pos.getX(k), cz + pos.getZ(k)) + y + 0.001);
+        g.computeVertexNormals();
+        worldUv(g, cx, cz, 4);
+        chunkOf(cx, cz).solid.of(mat).add(g, new Matrix4().setPosition(cx, 0, cz));
+      };
+      if (i === 1 && (s.kind === 'path' || roundEnd(others, ax, az, s.width / 2))) disc(ax, az);
+      if (i < s.pts.length - 1 || s.kind === 'path' || roundEnd(others, bx, bz, s.width / 2)) disc(bx, bz);
     }
     buildEdges(m, others, s, mats, chunkOf, y);
   }
