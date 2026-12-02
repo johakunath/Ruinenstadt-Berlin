@@ -158,15 +158,19 @@ export function koepenickMap(scale = 1): MapDef {
     { name: 'Grünstraße', kind: 'side', width: 5.5, pts: line([[-12, -4], [14, 0], [44, 0]]) },
     { name: 'Lange Brücke', kind: 'side', width: 7, pts: line([[-52, -4], [-12, -4]]) },
     { name: 'Müggelheimer Straße', kind: 'main', width: 7, pts: line([[44, 0], [64, 10], [80, 32], [92, 52], [104, 80], [120, 100], [134, 112]]) },
-    { name: 'Kietz', kind: 'side', width: 5, pts: line([[28, 18], [52, 30], [70, 44]]) },
-    { name: 'Böttcherstraße', kind: 'side', width: 5, pts: line([[18, -30], [44, -26], [50, -10]]) },
-    { name: 'Freiheit', kind: 'side', width: 5, pts: line([[-14, 18], [0, 22]]) },
+    // Starts at the foot of the church hill (it began inside St. Laurentius on the terrace, Johannes 2026-12-02).
+    { name: 'Kietz', kind: 'side', width: 5, pts: line([[39, 23.5], [52, 30], [70, 44]]) },
+    // Starts at the quay east of the Rathaus (it began under the Rathaus, which stands on the bank, Johannes 2026-12-02).
+    { name: 'Böttcherstraße', kind: 'side', width: 5, pts: line([[43, -31], [46, -24], [50, -10]]) },
+    // Starts at the Schlossbrücke (it began in the river 6 m beside it, Johannes 2026-12-02).
+    { name: 'Freiheit', kind: 'side', width: 5, pts: line([[-10, 24], [0, 23]]) },
     { name: 'Mahlsdorfer Straße', kind: 'side', width: 6, pts: line([[-90, -118], [-36, -116], [9, -116], [70, -118], [100, -120]]) },
     { name: 'Lindenstraße', kind: 'side', width: 6, pts: line([[-80, -88], [-36, -90], [8, -88], [46, -92], [96, -94]]) },
     { name: 'Hirtestraße', kind: 'side', width: 5, pts: line([[-36, -116], [-36, -90], [-40, -60]]) },
     { name: 'Puchanstraße', kind: 'side', width: 5, pts: line([[76, -118], [78, -94], [80, -60]]) },
     // The loop south and west (placeholder names: course not checked against real streets).
-    { name: 'Waldweg', kind: 'side', width: 5, pts: line([[134, 112], [112, 124], [84, 130], [56, 126], [30, 116], [4, 104]]) },
+    // The last stretch runs straight onto the ferry pier (it ended 4.5 m short on a diagonal, Johannes 2026-12-02).
+    { name: 'Waldweg', kind: 'side', width: 5, pts: line([[134, 112], [112, 124], [84, 130], [56, 126], [30, 116], [10, 104], [-2, 104]]) },
     { name: 'Heideweg', kind: 'side', width: 5.5, pts: line([[-30, 104], [-54, 104], [-78, 86], [-100, 62], [-108, 36], [-112, 12]]) },
     // M11d profile C (Johannes, 2026-11-17): an Allee with a grass tram track from the Köllnische Vorstadt to the Spreepark.
     { name: 'Spreeufer', kind: 'main', width: 12, tram: true, profile: 'allee', sidewalk: 3, pts: line([[-52, -4], [-72, -12], [-92, -22], [-108, -30]]) },
@@ -194,8 +198,9 @@ export function koepenickMap(scale = 1): MapDef {
   const L = (kind: Landmark['kind'], x: number, z: number, rot: number, hx: number, hz: number, clear = 3): Landmark => ({ kind, x: x * s, z: z * s, rot, hx, hz, clear });
   const landmarks: Landmark[] = [
     L('sbahnhof', 10, -140, 0, 15, 7, 6),
-    L('forum', 52, -126, 0, 22, 11, 3),
-    // P42: cut while the hero is behind them. The Böttcherstraße runs right behind the Rathaus, so it is cut low (like the U1 halls).
+    // Shallower than before (hz 11 at z -126): its front stood 3 m in the Mahlsdorfer Straße (Johannes 2026-12-02).
+    L('forum', 52, -129.5, 0, 22, 7.5, 3),
+    // P42: cut while the hero is behind them, cut low (like the U1 halls).
     { ...L('rathaus', 24, -18, 270 * DEG, 13, 15, 3), cut: { h: 2 } },
     // M11d: sizes from reference photos (Schloss front along the island, tower plus pavilion, wheel legs).
     { ...L('schloss', -31, 24, 90 * DEG, 11.5, 5.5, 0), cut: {} },
@@ -204,7 +209,7 @@ export function koepenickMap(scale = 1): MapDef {
     { ...L('mueggelturm', 147, 124, 0, 6, 5, 6), cut: {} },
     L('riesenrad', -137, -51, 30 * DEG, 6.5, 3.5, 10),
     // P17 (2026-11-24): the triceratops statue lies low, so its footprint keeps trees well clear (the others fit).
-    { ...L('dino', -96, -4, 200 * DEG, 2, 3.5, 1), variant: 0 },
+    { ...L('dino', -100, -4, 200 * DEG, 2, 3.5, 1), variant: 0 }, // beside the Spreepark path, not on it (2026-12-02)
     { ...L('dino', -140, -14, 120 * DEG, 4.5, 5, 3), variant: 1 },
     { ...L('dino', -126, 36, 300 * DEG, 2.5, 3, 1), variant: 2 },
     // Späti rest stops, one per zone beside the route (front to the street; hx/hz are world extents).
@@ -219,6 +224,12 @@ export function koepenickMap(scale = 1): MapDef {
     const pts = streets.find(st => st.name === name)!.pts, [ex, ez] = pts[pts.length - 1]!, [px, pz] = pts[pts.length - 2]!, l = Math.hypot(ex - px, ez - pz);
     const ux = (ex - px) / l, uz = (ez - pz) / l;
     return { x: ex - ux * back + uz * side, z: ez - uz * back - ux * side };
+  };
+  // A point `along` meters from a street's start, `side` meters to its right (negative: left).
+  const alongStart = (name: string, along: number, side: number): { x: number; z: number } => {
+    const [[ax, az], [bx, bz]] = streets.find(st => st.name === name)!.pts as [Pt, Pt];
+    const l = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / l, uz = (bz - az) / l;
+    return { x: ax + ux * along + uz * side, z: az + uz * along - ux * side };
   };
   // A stopped tram on the east track, with all axles past the bend on the bridge straight.
   const tramPts = streets.find(street => street.tram)!.pts;
@@ -282,6 +293,8 @@ export function koepenickMap(scale = 1): MapDef {
     guards: [{ ...endOf('Kietzgasse', 2, 0), kind: 'brute', elite: true, wake: 8, hp: 2.6 }],
     fixedProps: [
       { kind: 'crates', ...endOf('Hangarweg', 1.2, 0), rot: 0.4, size: 1.2 }, { kind: 'crate', ...endOf('Hangarweg', 3, -1.2), rot: 1, size: 1 }, { kind: 'crate', ...endOf('Hangarweg', 3, 1.2), rot: -0.3, size: 1 },
+      // The Spreeufer start beside the Lange Brücke stayed dark once the junction fixes reshuffled the fill (2026-12-02).
+      { kind: 'workLamp', ...alongStart('Spreeufer', 7 * s, -6.6), rot: 2.8, size: 1 },
       { kind: 'workLamp', ...endOf('Hinterhof', 4, 1.3), rot: 2.4, size: 1 }, { kind: 'fireBarrel', ...endOf('Kietzgasse', 5, -1.3), rot: 0, size: 1 }, { kind: 'workLamp', ...endOf('Hangarweg', 5, 1.4), rot: -0.8, size: 1 },
       ...lane(streets.find(st => st.name === 'Hinterhof')!, 'bauzaun'),
       ...lane(streets.find(st => st.name === 'Kietzgasse')!, 'fence'),

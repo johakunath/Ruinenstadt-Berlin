@@ -29,7 +29,9 @@ export function buildTunnel(m: MapDef, mats: MapMats, chunkOf: (x: number, z: nu
   const flood = T.flood;
   for (const w of tunnelWalls(T.tubes)) {
     const t = T.tubes[w.tube]!, yaw = Math.atan2(w.ux, w.uz), { nx, nz, thick } = w;
-    const h = w.low ? LOW : H;
+    // 2026-12-02: an end wall on the camera side (a side passage running south) stays low too; at full
+    // height it hid the last metres of the passage and the cache in it behind a dark block.
+    const h = w.low || (w.side === 0 && !w.fill && nz > 0.7) ? LOW : H;
     const b = chunkOf(w.x, w.z);
     const rot = (x: number, y: number, z: number): Matrix4 => new Matrix4().makeRotationY(yaw).setPosition(x, y, z);
     // The top cap overhangs the (swollen) face; a shared divider's cap stops at its half of the rock.

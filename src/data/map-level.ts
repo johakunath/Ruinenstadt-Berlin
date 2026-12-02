@@ -100,7 +100,8 @@ export function mapLevel(m: MapDef, lots: Lot[], props: Prop[] = generateProps(m
   }
   // Lot guards and event spots are sampled before or between props; move the ones a prop covers to the
   // nearest free ground (P21, P23). No random draws, so lots and props stay as they are.
-  const snap = <T extends { x: number; z: number }>(p: T): T => { const q = snapReachable(level, p.x, p.z); return q ? { ...p, x: q.x, z: q.z } : p; };
+  // A spot inside a closed cluster of sheds and fences (Kleingarten) may lie further off free ground: try 10 m then.
+  const snap = <T extends { x: number; z: number }>(p: T): T => { const q = snapReachable(level, p.x, p.z) ?? snapReachable(level, p.x, p.z, 10); return q ? { ...p, x: q.x, z: q.z } : p; };
   level.guards = [...(m.guards ?? []), ...lots.flatMap((l) => (l.content?.guards ?? []).map(snap))];
   level.spots = { rescue: [], trader: [], cache: [] };
   for (const l of lots) for (const k of ['rescue', 'trader', 'cache'] as const) { const p = l.content?.spots[k]; if (p) level.spots[k].push(snap({ x: p[0], z: p[1] })); }

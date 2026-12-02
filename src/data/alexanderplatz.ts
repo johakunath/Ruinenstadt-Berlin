@@ -228,7 +228,8 @@ export function alexMap(scale = 1): MapDef {
   const landmarks: Landmark[] = [
     // Museumsinsel.
     // Playtest 2026-11-20 (hard to see behind them): the bot's route spends 5 to 25 s behind these three.
-    L('altesmuseum', -150, -88, 0, 16, 4.5, 1, { cut: {} }),
+    // East of Am Lustgarten, not across it (2026-12-02: the street and the Monbijoubrücke ran into its wall).
+    L('altesmuseum', -133.5, -88, 0, 10.5, 4.5, 1, { cut: {} }),
     // Main fronts in their real directions: the Dom to the west (Lustgarten), the Palast to the west
     // (Schlossplatz), the Marienkirche and Nikolaikirche towers to the west, the Rathaus tower to the north.
     L('dom', -135, -28, 270 * DEG, 13, 12, 2, { cut: {} }),
@@ -255,7 +256,7 @@ export function alexMap(scale = 1): MapDef {
     { ...L('spati', -128, -74, 270 * DEG, 5.5, 4, 2), name: 'Späti am Lustgarten' },
     { ...L('spati', -9, 40, 90 * DEG, 5.5, 4, 2), name: 'Späti an der Jüdenstraße' },
     { ...L('spati', 162, 30, 90 * DEG, 5.5, 4, 2), name: 'Späti an der Holzmarktstraße' },
-    { ...L('spati', 40, -120, 0, 5.5, 4, 2), name: 'Späti am Alex' },
+    { ...L('spati', 40, -126, 0, 5.5, 4, 2), name: 'Späti am Alex' },
   ];
 
   const endOf = (name: string, back: number, side: number): { x: number; z: number } => {
