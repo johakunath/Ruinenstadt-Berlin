@@ -1,12 +1,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GameAudio } from './audio';
 import { FX, MELODIC_IDS, renderEffect, SoundEffects, Synth } from './sfx';
-import { Music } from './music';
+import { Music, SCORE_URL, scoreForMap, scoreLevels, scoreUrl, titleMusic } from './music';
+import { joinLoop } from './loop';
+import { FX_INDEX } from './fx-index';
+import { ENEMIES } from '../data/enemies';
+import { LINES } from '../data/lines';
+import { POWER_BY_ID } from '../data/powers';
+import { MAP_NAME, type MapId } from '../ui/maps';
 import type { SimEvent } from '../sim/types';
 
 // Minimal WebAudio graph fake: verify routing/lifecycle without pretending to hear the output.
 function audioContext(): AudioContext {
-  const param = () => ({ value: 0, setValueAtTime: vi.fn(), setTargetAtTime: vi.fn(), linearRampToValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn(), cancelScheduledValues: vi.fn() });
+  const param = () => ({ value: 0, setValueAtTime: vi.fn(), setTargetAtTime: vi.fn(), linearRampToValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn(), cancelScheduledValues: vi.fn(), cancelAndHoldAtTime: vi.fn() });
   const node = () => {
     const n = { connect: vi.fn(), disconnect: vi.fn(), start: vi.fn(), stop: vi.fn(), gain: param(), frequency: param(), Q: param(), detune: param(), playbackRate: param(), threshold: param(), knee: param(), ratio: param(), attack: param(), release: param(), pan: param() };
     n.connect.mockImplementation(() => n);
@@ -19,7 +25,7 @@ function audioContext(): AudioContext {
     createBuffer: vi.fn((channels: number, length: number) => {
       const data = Array.from({ length: channels }, () => new Float32Array(length));
       return { getChannelData: (c: number) => data[c], length };
-    }), resume: vi.fn(() => Promise.resolve()), close: vi.fn(() => Promise.resolve()),
+    }), decodeAudioData: vi.fn(async () => ({ duration: 40.5 })), resume: vi.fn(() => Promise.resolve()), close: vi.fn(() => Promise.resolve()),
   } as unknown as AudioContext;
 }
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
@@ -61,37 +67,125 @@ describe('2D audio port', () => {
     ];
     for (const [event, expected] of cases) { play.mockClear(); audio.onEvent(event); expect(play.mock.calls.map(c => c[0])).toEqual(expected); }
     audio.onEvent({ type: 'enemyWindup', id: 1 }); expect(growl).toHaveBeenCalledOnce();
-    play.mockClear(); audio.onEvent({ type: 'playerDie' }); expect(play).not.toHaveBeenCalled(); // 2D die() is silent.
+    play.mockClear(); audio.onEvent({ type: 'playerDie' }); expect(play).not.toHaveBeenCalled(); // Without the rendered bank only the fatal hit plays.
   });
 
-  it('stops scheduled music through its own buses and restarts once', () => {
-    vi.useFakeTimers();
-    const ctx = audioContext(), synth = new Synth(ctx, ctx.createGain(), ctx.createGain()), music = new Music(synth);
-    const disconnect = vi.spyOn(synth.master, 'disconnect');
-    music.start(); music.start(); expect(vi.getTimerCount()).toBe(1);
-    music.tick(.5, { district: 0, enemies: 20, fighting: true, boss: true, cyber: false });
-    vi.advanceTimersByTime(8000);
-    music.stop(); expect(vi.getTimerCount()).toBe(0);
-    expect(disconnect).not.toHaveBeenCalled(); // Effects bus stays connected.
-    music.start(); expect(vi.getTimerCount()).toBe(1); music.stop();
+  it('falls back to the original effects for elemental cues and times the Fallhammer at release', () => {
+    const audio = new GameAudio(), play = vi.spyOn(audio, 'play').mockImplementation(() => {});
+    audio.onEvent({ type: 'ability', id: 'fall', name: 'Fallhammer', ultimate: false });
+    expect(play.mock.calls.map(call => call[0])).toEqual(['heavy']);
+    audio.onEvent({ type: 'abilityFire', id: 'fall', x: 0, z: 0 });
+    audio.onEvent({ type: 'bolt', x0: 0, z0: 0, x1: 1, z1: 1 });
+    audio.onEvent({ type: 'shock', kind: 'acid', x: 0, z: 0, radius: 2 });
+    audio.onEvent({ type: 'ignite', id: 1, x: 0, z: 0 });
+    expect(play.mock.calls.map(call => call[0])).toEqual(['heavy', 'boom', 'zap', 'spit', 'ignite']);
   });
 
   it('keeps mute, music toggles, start and dispose independent', () => {
     vi.useFakeTimers();
     const ctx = audioContext();
-    vi.stubGlobal('window', { AudioContext: function () { return ctx; } });
+    const userActivation = { hasBeenActive: false };
+    vi.stubGlobal('window', { AudioContext: function () { return ctx; }, navigator: { userActivation } });
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 404 })));
     const musicStart = vi.spyOn(Music.prototype, 'start'), musicStop = vi.spyOn(Music.prototype, 'stop');
     const effectsPlay = vi.spyOn(SoundEffects.prototype, 'play');
     const audio = new GameAudio();
-    audio.setMusic(false); audio.setEco(true); audio.start();
+    audio.setMusic(false); audio.setEco(true);
+    audio.start();
+    expect(ctx.createGain).not.toHaveBeenCalled();
+    userActivation.hasBeenActive = true;
+    audio.start();
     expect(musicStart).not.toHaveBeenCalled();
     audio.play('swing'); expect(effectsPlay).toHaveBeenCalledOnce();
     audio.setMusic(true); expect(musicStart).toHaveBeenCalledOnce();
     audio.setVolume(0); expect(musicStop).toHaveBeenCalled();
     audio.play('swing'); expect(effectsPlay).toHaveBeenCalledOnce();
     audio.setVolume(.5); expect(musicStart).toHaveBeenCalledTimes(2);
-    audio.start(); expect(ctx.resume).toHaveBeenCalledTimes(2);
+    audio.start(); expect(ctx.resume).toHaveBeenCalledOnce();
     audio.dispose(); expect(ctx.close).toHaveBeenCalledOnce(); expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('authored score and effects', () => {
+  it('ships a separate score for every playable map, tunnel route, and the menu', () => {
+    const maps = (Object.keys(MAP_NAME) as MapId[]).filter(map => map !== 'tunnel').map(map => scoreForMap(map, 0));
+    const scenes = ['menu' as const, ...maps, ...LINES.map((_, line) => scoreForMap('tunnel', line))];
+    expect(new Set(scenes).size).toBe(scenes.length);
+    for (const scene of scenes) {
+      expect(scoreUrl(scene, 'base')).toBeTruthy();
+      for (const part of ['combat', 'boss'] as const) {
+        expect(!!scoreUrl(scene, part)).toBe(scene !== 'menu' && scene !== 'lager');
+      }
+    }
+    expect(Object.keys(SCORE_URL)).toHaveLength(scenes.length * 3 - 4);
+  });
+
+  it('has a cue for each boss and every active power', () => {
+    const bosses = Object.values(ENEMIES).filter(def => def.boss).map(def => def.kind).sort();
+    const stings = Object.entries(FX_INDEX).filter(([, [bank]]) => bank === 'bosses').map(([id]) => id).sort();
+    expect(stings).toEqual(bosses);
+    for (const power of Object.keys(POWER_BY_ID)) expect('ability-' + power in FX_INDEX).toBe(true);
+  });
+
+  it('opens the combat and boss layers independently and softens the score on overlays', () => {
+    const state = { ...titleMusic, scene: 'mitte' as const, fighting: true, enemies: 5 };
+    expect(scoreLevels({ ...state, fighting: false })).toEqual({ base: .88, combat: 0, boss: 0 });
+    expect(scoreLevels(state)).toMatchObject({ boss: 0 });
+    expect(scoreLevels(state).combat).toBeGreaterThan(.45);
+    expect(scoreLevels({ ...state, boss: true })).toMatchObject({ base: .73, boss: .76 });
+    expect(scoreLevels({ ...state, boss: true, paused: true })).toEqual({ base: .50, combat: 0, boss: 0 });
+  });
+
+  it('joins a lossy stem to its decoded head preroll at the loop point', () => {
+    const sampleRate = 1000, data = new Float32Array(1500);
+    data.fill(.125, 224, 251);
+    data.fill(.5, 1200, 1250);
+    joinLoop({ sampleRate, numberOfChannels: 1, getChannelData: () => data } as unknown as AudioBuffer, 1);
+    expect(data[1224]).toBe(.5);
+    expect(data[1249]).toBe(data[250]);
+  });
+
+  it('aligns a late layer to the base clock and replaces the scene without stopping effects', async () => {
+    const ctx = audioContext(), master = ctx.createGain(), music = new Music(ctx, master);
+    let resolveCombat!: (response: Response) => void;
+    const combatFetch = new Promise<Response>(resolve => { resolveCombat = resolve; });
+    const fetch = vi.fn(async (url: string) => url === scoreUrl('hof', 'combat') ? combatFetch : new Response(new Uint8Array(4)));
+    vi.stubGlobal('fetch', fetch);
+
+    music.tick({ scene: 'hof', enemies: 5, fighting: true, boss: true });
+    music.start(); music.start();
+    await vi.waitFor(() => expect(ctx.createBufferSource).toHaveBeenCalledTimes(2));
+    expect(fetch).toHaveBeenCalledTimes(3);
+    const [base] = vi.mocked(ctx.createBufferSource).mock.results.map(result => result.value);
+    expect(base?.start).toHaveBeenCalledWith(.025, .25);
+    expect(base?.loopStart).toBe(.25);
+    expect(base?.loopEnd).toBe(40.25);
+
+    Object.defineProperty(ctx, 'currentTime', { value: 3, configurable: true });
+    resolveCombat(new Response(new Uint8Array(4)));
+    await vi.waitFor(() => expect(ctx.createBufferSource).toHaveBeenCalledTimes(3));
+    const combat = vi.mocked(ctx.createBufferSource).mock.results[2]!.value;
+    expect(combat.start).toHaveBeenCalledWith(3.025, 3.25);
+
+    music.tick(titleMusic);
+    await vi.waitFor(() => expect(ctx.createBufferSource).toHaveBeenCalledTimes(4));
+    expect(base?.stop).toHaveBeenCalledWith(3.75);
+    expect(master.disconnect).not.toHaveBeenCalled();
+    music.stop();
+  });
+
+  it('does not let a pending score restart after music is toggled off', async () => {
+    const ctx = audioContext(), music = new Music(ctx, ctx.createGain());
+    let release!: (response: Response) => void;
+    const fetch = vi.fn(() => new Promise<Response>(resolve => { release = resolve; }));
+    vi.stubGlobal('fetch', fetch);
+    music.start();
+    music.stop();
+    release(new Response(new Uint8Array(4)));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(ctx.decodeAudioData).not.toHaveBeenCalled();
+    expect(ctx.createBufferSource).not.toHaveBeenCalled();
+    expect(fetch.mock.calls).toHaveLength(1);
   });
 });
 

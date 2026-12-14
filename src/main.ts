@@ -11,7 +11,8 @@ import { startEndless } from './sim/director';
 import { isUpgrade } from './sim/items';
 // Game loop: fixed 60 Hz sim steps, interpolated rendering, input polled every frame. Loaded by
 // boot.ts from the start screen (U3); `ready` resolves once the renderer is up.
-import { GameAudio } from './audio/audio';
+import { gameAudio as audio, type FootSurface } from './audio/audio';
+import { scoreForMap, titleMusic } from './audio/music';
 import { Input } from './input/input';
 import { GO_KEY, onSteamDeck, reloadWith, RESUME_KEY } from './options';
 import { opts, settingHooks } from './ui/settings';
@@ -59,10 +60,6 @@ import { RevealPause } from './game/reveal';
 import { installGameHook } from './game/debug-hook';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
-const audio = new GameAudio();
-audio.setVolume(opts.sound ? opts.volume : 0);
-audio.setMusic(opts.music);
-audio.setEco(opts.profile !== 'qualitaet');
 const input = new Input(canvas);
 // The Steam Deck plays with its controller: pad labels and aim assist from the start (Johannes, 2026-11-25).
 if (onSteamDeck()) input.device = 'gamepad';
@@ -82,6 +79,7 @@ tradeUi.onClose = () => { input.clear(); saveNow(true); };
 // What this page plays (`?map`, `?line`): map, level and the flags derived from them.
 const session = selectSession(opts);
 const { map, level, isTunnel, isCamp, line, mapId, winText, persist, mapName } = session;
+const mapScore = { scene: scoreForMap(mapId, line), fighting: false, enemies: 0, boss: false };
 /** M17: the dark cut of the lift ride, on the tower only. */
 const liftCurtain = map?.def.decks ? new LiftCurtain() : null;
 /** M17: the ending card after the choice at the main switch. */
@@ -254,7 +252,6 @@ const ui = new Ui(opts, {
 }, input);
 
 // U3: live effects of the settings (start screen and options screen share them, `ui/settings.ts`).
-settingHooks.audio = () => { audio.setVolume(opts.sound ? opts.volume : 0); audio.setMusic(opts.music); };
 settingHooks.perf = (on) => ui.showPerf(on);
 settingHooks.eco = (on) => { FRAME_MS = 1000 / (on ? 30 : 60); renderer?.setEco(on); };
 settingHooks.telemetry = (on) => { telemetry.enabled = on; };
@@ -353,6 +350,7 @@ function startCamp(): void {
   ui.showGame();
   ui.setExpedition(false);
   ui.banner('S+U Warschauer Straße', 'Lager');
+  audio.tick(0, mapScore);
   audio.start();
   if (opts.tp) { const p = sim.player; p.x = p.px = opts.tp.x; p.z = p.pz = opts.tp.z; }
 }
@@ -434,9 +432,6 @@ if (map) {
   if (sub) sub.textContent = 'Köpenick · Hinterhof bei Nacht';
 }
 
-// A2: the 2D ui click on every menu button (pause menu, camp, intro, title, trade, end screens).
-document.addEventListener('click', (e) => { if ((e.target as Element).closest('.overlay button, #menu-btn')) audio.play('ui'); }, true);
-
 /** Wave checkpoint (B1) or, after the last encounter, the profile alone. */
 function saveNow(withRun: boolean): void { saves.saveNow(sim, withRun); }
 /** Camp changes at the title: the profile is written, a waiting checkpoint stays. */
@@ -445,6 +440,7 @@ function resumeLabel(): string | null { return saves.resumeLabel(); }
 ui.setResume(resumeLabel(), difficulty);
 
 function start(resumed = false): void {
+  audio.tick(0, mapScore);
   audio.start();
   document.getElementById('pause-finish')!.hidden = true;
   exitChip.hidden = true;
@@ -491,6 +487,7 @@ let held = false;
 // M11d landmark reveal: the game pauses on the landmark until a tap, key or pad button (`game/reveal.ts`).
 const reveal = new RevealPause(input, () => renderer, () => phase === 'play');
 let lastArea = '', areaAt0 = 0;
+let footSurface: FootSurface = isTunnel || isCamp || mapId === 'turm' ? 'metal' : mapId === 'mitte' ? 'wet' : 'pavement';
 let hotAt = 0;
 let audioLast = performance.now();
 const menuBtn = document.getElementById('menu-btn')!;
@@ -508,14 +505,18 @@ function frame(now: number): void {
   // Audio has its own clock: it ticks on every callback, before the 60 fps cap skips any (Codex review).
   const audioDt = Math.min(.1, Math.max(0, (now - audioLast) / 1000));
   audioLast = now;
-  audio.tick(audioDt, {
-    district: 0, fighting: phase === 'play' && !menu.isOpen,
-    enemies: sim.enemies.filter(e => e.state !== 'dead').length,
-    boss: sim.enemies.some(e => e.state !== 'dead' && !!e.def.boss), cyber: false,
+  const playing = phase === 'play' && !isCamp;
+  const paused = menu.isOpen || optionsScreen().isOpen || tradeUi.open || abilitiesUi.open || intro.isOpen || !!endingCard?.isOpen;
+  let enemies = 0, boss = false, droneD = Infinity;
+  if (playing) for (const enemy of sim.enemies) {
+    if (enemy.state === 'dead' || enemy.sleep || enemy.mirrorOf !== undefined) continue;
+    enemies++;
+    boss ||= !!enemy.def.boss;
+    if (!paused && enemy.def.body === 'drone') droneD = Math.min(droneD, Math.hypot(enemy.x - sim.player.x, enemy.z - sim.player.z));
+  }
+  audio.tick(audioDt, phase === 'title' ? titleMusic : {
+    scene: mapScore.scene, fighting: playing && (enemies > 0 || sim.run.phase === 'fight'), enemies, boss, paused,
   }, sim.player.state === 'dead' ? 1 : sim.player.hp / sim.stats.maxHp);
-  // M12c: the drones' rotor whine follows the nearest one.
-  let droneD = Infinity;
-  if (phase === 'play' && !menu.isOpen) for (const e of sim.enemies) if (e.def.body === 'drone' && e.state !== 'dead') droneD = Math.min(droneD, Math.hypot(e.x - sim.player.x, e.z - sim.player.z));
   audio.rotors(droneD);
   requestAnimationFrame(frame);
   if (now < nextAt - 1) return;
@@ -530,6 +531,9 @@ function frame(now: number): void {
   if (map && phase === 'play' && now > areaAt0) {
     areaAt0 = now + 400;
     const a = areaAt(map.def, sim.player.x, sim.player.z);
+    if (!isTunnel && !isCamp && mapId !== 'turm') {
+      footSurface = a && /^(grass|forest|jungle)$/.test(a.ground) ? 'earth' : sim.wet ? 'wet' : 'pavement';
+    }
     if (a && a.id !== lastArea) { if (lastArea !== '') lootUi.toast(`<span style="color:#ef9f27">${a.name}</span>`, 2.5); lastArea = a.id; }
   }
   menu.pollPad(now);
@@ -552,6 +556,7 @@ function frame(now: number): void {
   // Johannes 2026-11-21: the first fall to a quarter of life pauses once and shows how to roll away.
   if (persist && phase === 'play' && running && sim.player.state !== 'dead' && sim.player.hp <= sim.stats.maxHp * 0.25 && !intro.seen('dodge')) intro.showTip('dodge', () => input.clear());
   const simStart = performance.now();
+  let walked = 0, moved = false;
   if (running) {
     acc += dt;
     let steps = 0;
@@ -563,7 +568,13 @@ function frame(now: number): void {
         if (input.buffer.has('power') && campHere()) { input.buffer.consume('power'); campAct(); break; }
         for (const a of ['power', 'ultimate', 'verband', 'molotow'] as const) input.buffer.consume(a);
       }
+      const { x, z, state } = sim.player;
       stepSim(sim, readInput(sim, input, renderer));
+      moved = true;
+      if (state === 'move' && sim.player.state === 'move') {
+        const distance = Math.hypot(sim.player.x - x, sim.player.z - z);
+        if (distance < .5) walked += distance;
+      }
       if (sim.consumed.attack) input.buffer.consume('attack');
       if (sim.consumed.dodge) input.buffer.consume('dodge');
       if (sim.consumed.power) input.buffer.consume('power');
@@ -579,6 +590,7 @@ function frame(now: number): void {
     // Too far behind (tab was hidden, slow device): drop the backlog instead of spiraling.
     if (steps === 5) acc = 0;
   }
+  if (moved || !running || phase !== 'play') audio.walk(phase === 'play' && running ? walked : 0, footSurface);
   renderer.perf.simMs = performance.now() - simStart;
   if (isCamp) talkPrompt.say(campPrompt(), running && phase === 'play' && !camp.isOpen && !netBoard.isOpen, input.device);
   else talkPrompt.update(sim.content.talk, running && phase === 'play', input.device);

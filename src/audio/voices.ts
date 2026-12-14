@@ -79,7 +79,8 @@ export function markVoice(mem: VoiceMemory, id: number, trigger: VoiceTrigger, n
 export class BossVoices {
   private readonly mem = voiceMemory();
   private readonly clips = new Map<string, AudioBuffer | null>();
-  constructor(private readonly ctx: AudioContext, private readonly out: AudioNode) {}
+  constructor(private readonly ctx: AudioContext, private readonly out: AudioNode,
+    private readonly onLine: (duration: number) => void = () => {}) {}
 
   /** Starts loading a boss's clips (once); a clip that fails to load stays silent. */
   prepare(kind: EnemyKind): void {
@@ -104,6 +105,7 @@ export class BossVoices {
     const src = this.ctx.createBufferSource(), g = this.ctx.createGain(), p = this.ctx.createStereoPanner();
     src.buffer = buf; g.gain.value = VOICE_GAIN * volume; p.pan.value = pan;
     src.connect(g).connect(p).connect(this.out);
+    this.onLine(buf.duration);
     src.start(now);
   }
 }
