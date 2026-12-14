@@ -39,7 +39,7 @@ Reached 2026-11-18 for Köpenick: map, loot, inventory, save, weapons, powers, b
 | Menu art (icons, portraits) | Painted icons, Kodex and camp portraits, illustrated intro; compare against evolved 3D bodies (Q5) |
 | In-world sprites | Not copied |
 | Save | New versioned format, no 2D import |
-| Audio | Ported (S1), new enemy and boss sounds |
+| Audio | [Original adaptive score and effects](tasks/adaptive-score.md) built on the S1/S3 mix |
 | Balance bot | Rebuilt on the 3D sim (M14), 2D skill model |
 | Run and performance telemetry | Done early (2026-11-16): `src/telemetry.ts` sends one anonymous row per run to the 2D sheet "Telemetrie" (same Apps Script). Off in Optionen ("Spieldaten senden"); never from localhost or automated browsers |
 

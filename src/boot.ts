@@ -11,19 +11,33 @@ import { isDifficulty } from './data/difficulty';
 import { GO_KEY, reloadWith, RESUME_KEY } from './options';
 import { campOpen, stopName, tunnelName } from './data/lines';
 import { optionsScreen } from './ui/options-screen';
-import { bindSettings, initFullscreenButton, opts } from './ui/settings';
+import { bindSettings, initFullscreenButton, opts, settingHooks } from './ui/settings';
 import { MAP_NAME, MAP_SUB, type MapId } from './ui/maps';
 import { pickIsHere, selectHere, titleNet } from './ui/title-net';
 import { startScreen } from './ui/start';
 import { initAccount } from './ui/account';
 import { activeSlot, slotKey } from './save';
 import { initDragScroll } from './ui/drag-scroll';
+import { gameAudio } from './audio/audio';
 
 
 initDragScroll();
 const start = startScreen();
 const options = optionsScreen();
 bindSettings();
+settingHooks.audio = () => {
+  gameAudio.setMusic(opts.music);
+  gameAudio.setVolume(opts.sound ? opts.volume : 0);
+};
+settingHooks.audio();
+gameAudio.setEco(opts.profile !== 'qualitaet');
+const unlockAudio = (event: Event): void => { if (event.isTrusted) gameAudio.start(); };
+document.addEventListener('pointerup', unlockAudio, true);
+document.addEventListener('keydown', unlockAudio, true);
+document.addEventListener('click', event => {
+  unlockAudio(event);
+  if (event.target instanceof Element && event.target.closest('.overlay button, #menu-btn')) gameAudio.play('ui');
+}, true);
 // M6b: the cloud sync starts here, so the account and slots show before the game loads.
 initAccount(() => !start.root.hidden);
 initFullscreenButton();

@@ -1,10 +1,14 @@
-// Sound, generated with WebAudio; only the S3 boss lines are files (voices.ts). Hits play on the exact sim step of the damage frame.
+// WebAudio mix for the score, rendered cues, procedural effects, and spoken boss lines.
 import type { HitWeight } from '../data/combat';
-import type { EnemyKind } from '../data/enemies';
+import type { BossKind, EnemyKind } from '../data/enemies';
+import type { ElementId, WeaponKindId } from '../data/items';
+import type { PowerId } from '../data/powers';
 import type { Sim, SimEvent } from '../sim/types';
 import type { SpecialKind } from '../sim/threats';
 import { SoundEffects, Synth, type SfxId } from './sfx';
-import { Music, type MusicState } from './music';
+import { Music, titleMusic, type MusicState } from './music';
+import { RenderedEffects, replacement, type CueId } from './rendered-effects';
+import { FX_INDEX } from './fx-index';
 import { BossVoices } from './voices';
 
 /** Wind-up voice per kind (S2); other bosses growl, other bodies use the walker's. */
@@ -18,11 +22,23 @@ const VOICE: Partial<Record<EnemyKind, SfxId>> = {
   schild: 'growlBrute', heuler: 'growlHowl',
   // M16: the Logenbrecher creaks, the Souffleur whispers, the dancers whirr.
   loge: 'creak', souffleur: 'whisper', scherbe: 'whirr',
+  teeifrit: 'glassChime', baklava: 'wood', teppich: 'whirr', zugezogene: 'whisper',
+  hauptgericht: 'growlBrute', bauherr: 'growlKoloss', sultan: 'growlZeit',
 };
 /** M12c: specials with their own voice at the wind-up and the release (by special, then by kind). */
 // WP5 (2D): the Zünder's fuse hisses ('zap'), the Heuler wails and the horn sounds when the others are driven on.
 const WIND: Partial<Record<SpecialKind, SfxId>> = { leap: 'crackle', bass: 'growlBass', shove: 'growlTuer', grab: 'growlTuer', land: 'spin', fuse: 'zap', howl: 'growlHowl', pirouette: 'whirr', faust: 'creak', swap: 'shimmer', prism: 'prismRise' };
 const GO: Partial<Record<SpecialKind, SfxId>> = { leap: 'dash', bass: 'thump', grab: 'dash', beat: 'tap', howl: 'horn', pirouette: 'dash', faust: 'crash' };
+
+const POWER_CUES: Record<PowerId, SfxId> = {
+  saege: 'spin', fecht: 'dash', saebel: 'spin', fall: 'boom', gully: 'wood', abriss: 'boom',
+  nagel: 'sling', brand: 'swing', sperr: 'heavy', spiess: 'heavy', stab: 'boom', stand: 'bell',
+};
+const ELEMENT_CUES: Record<ElementId, CueId> = { fire: 'fire', acid: 'acid', shock: 'electric' };
+const ELEMENT_FALLBACK: Record<ElementId, SfxId> = { fire: 'ignite', acid: 'spit', shock: 'zap' };
+const LOOT_CUES = ['loot-common', 'loot-magic', 'loot-rare'] as const;
+
+export type FootSurface = 'pavement' | 'earth' | 'wet' | 'metal';
 
 export class GameAudio {
   private ctx: AudioContext | null = null;
@@ -32,21 +48,29 @@ export class GameAudio {
   private lastGrowl = 0;
   private effects: SoundEffects | null = null;
   private music: Music | null = null;
+  private musicState = titleMusic;
+  private rendered: RenderedEffects | null = null;
+  private ambienceGain: GainNode | null = null;
+  private bossIntros = new WeakSet<Sim['enemies'][number]>();
   private musicEnabled = true;
   private eco = false;
   private room: GainNode | null = null;
   private cancelPrewarm: (() => void) | null = null;
   private voices: BossVoices | null = null;
 
-  /** Must be called from a user gesture (the Spielen button). */
+  /** A trusted pointer or keyboard event unlocks audio on browsers that require one. */
   start(): void {
     if (this.ctx) {
-      void this.ctx.resume();
+      if (this.ctx.state !== 'running') void this.ctx.resume().catch(() => undefined);
       return;
     }
+    // A direct mobile load can render several frames before sound is unlocked.
+    if (window.navigator?.userActivation?.hasBeenActive === false) return;
     const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctor) return;
-    this.ctx = new Ctor();
+    // Keep decoded stems at their authored rate even on a 96 kHz output device.
+    try { this.ctx = new Ctor({ sampleRate: 48000 }); }
+    catch { this.ctx = new Ctor(); }
     this.master = this.ctx.createGain();
     this.master.gain.value = this.volume;
     const comp = this.ctx.createDynamicsCompressor();
@@ -68,15 +92,19 @@ export class GameAudio {
     const synth = new Synth(this.ctx, this.master, send);
     this.effects = new SoundEffects(synth); this.effects.setEco(this.eco);
     this.cancelPrewarm = this.effects.prewarm();
-    this.music = new Music(synth);
-    this.voices = new BossVoices(this.ctx, this.master);
+    this.rendered = new RenderedEffects(this.ctx, this.master);
+    this.rendered.prepare('game');
+    if (this.musicState.scene !== 'menu' && this.musicState.scene !== 'lager') this.rendered.prepare('bosses');
+    this.music = new Music(this.ctx, this.master);
+    this.music.tick(this.musicState);
+    this.voices = new BossVoices(this.ctx, this.master, duration => this.music?.duck(duration));
     if (this.musicEnabled && this.volume > 0) this.music.start();
     const len = this.ctx.sampleRate;
     this.noise = this.ctx.createBuffer(1, len, len);
     const data = this.noise.getChannelData(0);
     for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
     this.ambience();
-    void this.ctx.resume();
+    void this.ctx.resume().catch(() => undefined);
   }
 
   setVolume(v: number): void {
@@ -147,18 +175,48 @@ export class GameAudio {
     if (this.room) this.room.gain.value = eco ? 0 : 1;
   }
 
+  private stride = 0;
+  private leftFoot = false;
+
+  /** Footfalls follow distance covered, independent of the frame cap or speed modifiers. */
+  walk(distance: number, surface: FootSurface): void {
+    if (distance <= .003) { this.stride = 0; return; }
+    this.stride += distance;
+    if (this.stride < 1.65) return;
+    this.stride %= 1.65;
+    this.leftFoot = !this.leftFoot;
+    if (this.volume > 0) this.rendered?.play(`foot-${surface}`, this.leftFoot ? -.12 : .12, .48, this.leftFoot ? 1 : .94);
+  }
+
   private beatT = 0;
   tick(dt: number, state: MusicState, lifeFrac = 1): void {
-    this.music?.tick(dt, state);
-    const h = heartbeat(this.beatT, dt, state.fighting ? lifeFrac : 1);
+    if (state.scene !== this.musicState.scene) {
+      if (state.scene !== 'menu' && state.scene !== 'lager') this.rendered?.prepare('bosses');
+      if (this.ambienceGain && this.ctx) this.ambienceGain.gain.setTargetAtTime(this.windLevel(state), this.ctx.currentTime, .35);
+    }
+    this.musicState = state;
+    this.music?.tick(state);
+    const h = heartbeat(this.beatT, dt, state.fighting && !state.paused ? lifeFrac : 1);
     this.beatT = h.timer;
     if (h.beat) this.play('beat');
   }
   play(id: SfxId, rarity = 0, pan = 0, volume = 1): void {
-    if (this.volume > 0) this.effects?.play(id, rarity, pan, volume);
+    if (this.volume <= 0) return;
+    const cue = replacement[id];
+    if (!cue || !this.rendered?.play(cue, pan, volume)) this.effects?.play(id, rarity, pan, volume);
   }
-  swing(weight: HitWeight): void { this.play(weight === 'heavy' ? 'heavy' : 'swing'); }
-  hit(_weight: HitWeight, killed: boolean, critical = false): void { this.play(critical ? 'crit' : 'hit'); if (killed) this.play('kill'); }
+  private cue(id: CueId, fallback: SfxId, pan = 0, volume = 1, pitch = 1, rarity = 0): void {
+    if (this.volume > 0 && !this.rendered?.play(id, pan, volume, pitch)) this.play(fallback, rarity, pan, volume);
+  }
+  swing(weight: HitWeight, weapon: WeaponKindId = 'blade'): void {
+    const heavy = weight === 'heavy';
+    this.cue(`swing-${weapon}`, weapon === 'sling' ? 'sling' : heavy ? 'heavy' : 'swing', 0, heavy ? 1 : .82, heavy ? .89 : 1);
+  }
+  hit(weight: HitWeight, killed: boolean, critical = false, weapon: WeaponKindId = 'blade', pan = 0, volume = 1): void {
+    if (critical) this.play('crit', 0, pan, volume);
+    else this.cue(`hit-${weapon}`, 'hit', pan, volume * (weight === 'heavy' ? 1 : .83), weight === 'heavy' ? .92 : 1);
+    if (killed) this.play('kill', 0, pan, volume);
+  }
   dodge(): void { this.play('dash'); }
   hurt(): void { this.play('hurt'); }
 
@@ -166,28 +224,47 @@ export class GameAudio {
   onEvent(event: SimEvent, sim?: Sim): void {
     let volume = 1, pan = 0;
     if (sim) {
-      const source = 'x' in event ? event : 'id' in event ? sim.enemies.find(e=>e.id===event.id) : undefined;
+      const source = event.type === 'bolt' ? { x: event.x1, z: event.z1 } :
+        'x' in event ? event : 'id' in event ? sim.enemies.find(e => e.id === event.id) : undefined;
       if(source) ({volume,pan}=spatialAudio(source.x-sim.player.x,source.z-sim.player.z));
       // S3: boss lines (spawn loads them; first act, rage and the signature special speak).
       if (this.voices && this.volume > 0 && (event.type === 'spawn' || event.type === 'enemyWindup' || event.type === 'enemySpecial' || event.type === 'bossRage' || event.type === 'gearHold')) {
         const boss = sim.enemies.find(e => e.id === event.id);
-        if (boss?.def.boss) this.voices.onEvent(event, boss.id, boss.kind, volume, pan);
+        if (boss?.def.boss) {
+          this.voices.onEvent(event, boss.id, boss.kind, volume, pan);
+          const intro = boss.kind as BossKind;
+          if (volume > .055 && intro in FX_INDEX && !this.bossIntros.has(boss) &&
+            this.rendered?.play(intro, pan, Math.min(.74, .93 * volume))) this.bossIntros.add(boss);
+        }
       }
     }
     // Out of earshot: no voices, and the hit throttle stays free for audible hits (2D returns early).
     if (sim && volume <= 0.02 && (event.type === 'hit' || event.type === 'dot' || event.type === 'bolt' || event.type === 'ignite' || event.type === 'impact' || event.type === 'shock')) return;
     switch (event.type) {
-      case 'swing': if(sim?.stats.kind==='sling')this.play('sling');else this.swing(event.weight); break;
+      case 'swing': this.swing(event.weight, sim?.stats.kind); break;
       case 'hit':
         // Procs and area ticks are quiet: one voice per element, the kill still sounds.
         if (event.quiet) { if (event.killed) this.play('kill', 0, pan, volume * 0.8); break; }
-        if(sim){ this.play(event.critical?'crit':'hit',0,pan,volume);if(event.killed)this.play('kill',0,pan,volume); }else this.hit(event.weight, event.killed, event.critical); break;
-      case 'dot': if (event.killed) this.play('kill', 0, pan, volume * 0.8); break;
-      case 'shock': this.play('boom', 0, pan, volume * (event.kind === 'earth' ? 1 : 0.6)); break;
-      case 'bolt': this.play('zap', 0, pan, volume * 0.7); break;
-      case 'impact': this.play(event.kind === 'molotov' ? 'ignite' : 'pop', 0, pan, volume); if (event.kind === 'molotov') this.play('crash', 0, pan, volume * 0.7); break;
-      case 'ignite': this.play('ignite', 0, pan, volume * 0.5); break;
-      case 'abilityFire': if (event.id === 'molotow' || event.id === 'brand' || event.id === 'spiess') this.play('swing'); else if (event.id === 'nagel') this.play('sling'); break;
+        this.hit(event.weight, event.killed, event.critical, sim?.stats.kind, pan, volume);
+        if (event.element) this.cue(ELEMENT_CUES[event.element], ELEMENT_FALLBACK[event.element], pan, volume * .54);
+        break;
+      case 'dot': if (event.killed) this.play('kill', 0, pan, volume * .8); break;
+      case 'shock':
+        if (event.kind === 'acid') this.cue('acid', 'spit', pan, volume * .84);
+        else if (event.kind === 'earth') this.cue('earth', 'boom', pan, volume * .60);
+        else this.play('pop', 0, pan, volume * .42);
+        break;
+      case 'bolt': this.cue('electric', 'zap', pan, volume * .79); break;
+      case 'impact':
+        if (event.kind === 'molotov') this.cue('fire-pot', 'ignite', pan, volume);
+        else if (event.kind === 'boom') this.play('boom', 0, pan, volume);
+        else this.cue('earth', 'pop', pan, volume * .56);
+        break;
+      case 'ignite': this.play('ignite', 0, pan, volume * .66); break;
+      case 'abilityFire':
+        if (event.id === 'molotow') this.cue('ability-brand', 'swing');
+        else this.cue(`ability-${event.id}`, POWER_CUES[event.id]);
+        break;
       case 'consumable': if (event.id === 'verband') this.play('heal'); break;
       case 'heal': if (event.source === 'trader') this.play('heal'); break;
       case 'secondWind': this.play('lvl'); break;
@@ -199,7 +276,7 @@ export class GameAudio {
       case 'runEvent': this.play(event.phase === 'done' ? 'win' : event.phase === 'lost' ? 'wood' : event.kind === 'ambush' || event.kind === 'horde' || event.kind === 'zone' ? 'horn' : 'bell'); break;
       case 'dodge': this.dodge(); break;
       case 'playerHit': this.hurt(); break;
-      case 'playerDie': this.death(); break;
+      case 'playerDie': this.rendered?.play('death', 0, this.volume > 0 ? 1 : 0); break;
       case 'enemyWindup': {
         if(!sim){this.growl();break;}
         const e=sim.enemies.find(e=>e.id===event.id);
@@ -236,13 +313,19 @@ export class GameAudio {
         // M16: glass bursts chime (lower for a big body), the prism ray rings.
         if(event.kind==='shard'||event.kind==='prism'){const big=(sim?.enemies.find(e=>e.id===event.src)?.def.radius??0)>0.5;this.play(event.kind==='prism'||big?'glassLow':'glassChime',0,pan,volume*.8);break;}
         if(event.kind==='applause')break;
-        this.play(event.kind==='flame'||event.kind==='bomb'?'ignite':event.kind==='acid'?'spit':event.kind==='root'?'wood':'boom',0,pan,volume*(event.r>2.5?1:.7)); if(event.kind==='bomb')this.play(event.r>2?'boom':'pop',0,pan,volume); break;
+        if (event.kind === 'tea' || event.kind === 'hour') this.cue('shatter', 'glassChime', pan, volume * .75);
+        else if (event.kind === 'root' || event.kind === 'carpet') this.cue('roots', 'wood', pan, volume);
+        else if (event.kind === 'acid') this.cue('acid', 'spit', pan, volume);
+        else if (event.kind === 'flame') this.play('ignite', 0, pan, volume);
+        else if (event.kind === 'bomb') this.cue('fire-pot', 'boom', pan, volume);
+        else this.cue('earth', 'boom', pan, volume * (event.r > 2.5 ? 1 : .7));
+        break;
       case 'divaTier': this.play('curtain',0,pan,volume); this.play('glassLow',0,pan,volume); break;
-      case 'bossRage': this.play('roar'); this.play('horn'); break;
-      case 'ability': {
-        const cues:Record<string,SfxId>={Kreissäge:'spin',Fechtsprung:'dash',Säbeltanz:'spin',Fallhammer:'boom',Gullydeckel:'wood',Abrissbirne:'boom',Nagelsturm:'sling',Brandsatz:'ignite',Sperrfeuer:'heavy',Spießrute:'heavy',Stabhochsprung:'dash',Standarte:'legend'};
-        this.play(cues[event.name]??'spin');if(event.ultimate)this.play('legend');break;
-      }
+      case 'bossRage': this.cue('boss-rage', 'roar', pan, volume); break;
+      case 'ability':
+        if (event.id === 'saege' || event.id === 'fecht') this.cue(`ability-${event.id}`, POWER_CUES[event.id]);
+        else if (event.id === 'fall' || event.id === 'abriss' || event.id === 'stab') this.cue('ability-wind', 'heavy');
+        break;
       case 'encounterStart': case 'waveStart': this.play('horn'); break;
       case 'encounterClear': this.play('bell'); if (event.heal > 0) this.play('heal'); break;
       case 'zoneClear': this.play('bell'); break;
@@ -250,18 +333,25 @@ export class GameAudio {
       case 'victory': this.play('win'); break;
       case 'dropLand': if (event.rarity >= 1) this.play('coin'); break;
       case 'legendary': this.play('legend'); break;
-      case 'pickup': this.play(event.what === 'heal' || event.what === 'food' ? 'heal' : event.what === 'material' ? 'coin' : 'pick', Math.max(0, event.rarity)); break;
+      case 'pickup':
+        if (event.what === 'heal' || event.what === 'food') this.play('heal');
+        else if (event.what === 'material' || event.what === 'ingredient') this.play('coin');
+        else {
+          const rarity = Math.max(0, event.rarity);
+          this.cue(event.set ? 'loot-set' : LOOT_CUES[Math.min(2, rarity)]!, 'pick', 0, 1, 1, rarity);
+        }
+        break;
       case 'scrap': break;
-      case 'breakableHit': this.play('wood'); break;
-      case 'breakableBreak': this.play('crash'); break;
+      case 'breakableHit': this.cue(event.kind === 'bin' ? 'step-metal' : 'step-wood', 'wood', pan, volume); break;
+      case 'breakableBreak': this.cue(event.kind === 'bin' ? 'break-metal' : 'break-wood', 'crash', pan, volume); break;
       // M20 tunnel (2D sounds): the grating falls, the generator starts, the power comes.
-      case 'gateOpen': this.play('crash'); this.play('boom', 0, 0, 0.5); break;
-      case 'holdStart': this.play('zap'); break;
-      case 'power': this.play('zap'); this.play('win'); break;
+      case 'gateOpen': this.cue('gate', 'crash', pan, Math.max(.44, volume)); break;
+      case 'holdStart': this.cue('electric', 'zap'); break;
+      case 'power': this.cue('electric', 'zap'); this.play('win'); break;
       // P25: the Türsteher's neon bars snap shut (the generator's electric cue).
       case 'barrier': if (event.phase === 'shut') this.play('zap', 0, pan, volume); break;
       // M17 Fernsehturm: the lift (a bell and the doors), Der Zeitwart's gear hold, the gear going in, his blinks, the choice.
-      case 'lift': this.play('bell'); this.play('thump', 0, 0, 0.6); break;
+      case 'lift': this.play('bell'); this.cue('gate', 'thump', 0, .56); break;
       case 'gearHold': this.play('bell'); this.play('drumroll'); break;
       case 'gear': this.play('register'); this.play('boom', 0, 0, 0.6); break;
       case 'blink': if (event.phase === 'go') this.play('zap', 0, pan, volume); else this.play('tap', 0, pan, volume); break;
@@ -281,26 +371,37 @@ export class GameAudio {
     this.burst(500, 3, 'bandpass', 0.1, 0.1, 0.3, 900);
   }
 
-  death(): void {
-    // 2D die() has no separate cue; the fatal damage step already plays hurt.
-  }
-
   dispose(): void {
-    this.cancelPrewarm?.(); this.music?.stop();
+    this.cancelPrewarm?.(); this.music?.stop(); this.rendered?.dispose();
     if (this.ctx) void this.ctx.close();
-    this.ctx = null; this.master = null; this.effects = null; this.music = null; this.rotorGain = null; this.voices = null;
+    this.ctx = null; this.master = null; this.effects = null; this.music = null; this.rotorGain = null;
+    this.voices = null; this.rendered = null; this.ambienceGain = null; this.noise = null; this.room = null;
+    this.bossIntros = new WeakSet();
+    this.stride = 0;
   }
 
-  /** 2D initAudio ambient wind. */
+  private windLevel(state: MusicState): number {
+    if (state.scene === 'menu') return 0;
+    if (state.scene === 'lager') return .24;
+    return state.scene.startsWith('tunnel') ? .65 : .9;
+  }
+
+  /** 2D ambient wind, blended by location independently of the music switch. */
   private ambience(): void {
     if (!this.ctx || !this.master || !this.noise) return;
     const s = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
     s.buffer = this.noise; s.loop = true; f.type = 'lowpass'; f.frequency.value = 380; g.gain.value = .05;
     const lfo = this.ctx.createOscillator(), lg = this.ctx.createGain();
     lfo.frequency.value = .13; lg.gain.value = .03; lfo.connect(lg); lg.connect(g.gain);
-    s.connect(f); f.connect(g); g.connect(this.master); s.start(); lfo.start();
+    const level = this.ctx.createGain();
+    level.gain.value = this.windLevel(this.musicState);
+    this.ambienceGain = level;
+    s.connect(f); f.connect(g); g.connect(level); level.connect(this.master); s.start(); lfo.start();
   }
 }
+
+/** Shared by the light title and the lazily loaded game. */
+export const gameAudio = new GameAudio();
 
 /** 2D sfx rolloff (js/audio.js:67): clamp(1 - d/650 px)², 30 px per meter; pan = screen x × 0.6 (half screen 640 px). */
 export const AUDIO_FAR = 650 / 30, AUDIO_HALF_SCREEN = 640 / 30;
