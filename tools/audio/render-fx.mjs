@@ -3,6 +3,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { add, ambience, bowed, frames, membrane, noise, note, scrape, smooth, struck, tau, texture, track } from './dsp.mjs';
 import { encode, pcm } from './encode.mjs';
+import { droplets, growl, impact, rush, scatter, step } from './foley.mjs';
 
 const effects = new Map(), bosses = new Map();
 
@@ -21,29 +22,6 @@ function sweep(output, start, length, from, to, gain, pan = 0, rasp = .1, attack
   });
 }
 
-function impact(output, t, size, material, gain, balance = 0) {
-  const values = {
-    skin: [[178,.28],[339,.16],[471,.08]],
-    iron: [[304,.28],[497,.18],[894,.13],[1417,.10]],
-    wood: [[185,.31],[451,.22],[704,.13],[1147,.08]],
-    glass: [[916,.25],[1757,.18],[2690,.12],[4922,.10]],
-    stone: [[122,.24],[204,.17],[487,.15],[692,.08]],
-  }[material];
-  const length = Math.min(.80, .17 + size * .29);
-  let grit = 0, bottom = 0;
-  add(output, t, length, gain, balance, time => {
-    const raw = noise();
-    grit += .60 * (raw - grit);
-    bottom += .046 * (raw - bottom);
-    const debris = (grit - bottom) * (.79 * Math.exp(-time / .016) + .17 * Math.exp(-time / (.051 + size * .037)));
-    let body = 0;
-    for (const [freq, power] of values) {
-      body += power * Math.sin(tau * freq / (.73 + size * .34) * time) * Math.exp(-time * Math.sqrt(freq) / (1.32 + size));
-    }
-    return smooth(time / .0008) * (body + debris);
-  });
-  membrane(output, t, 82 / (.5 + size), gain * .62, balance, size > .62);
-}
 
 function cue(id, duration, level, render, wet = .18, bank = effects) {
   const output = track(duration);
@@ -67,12 +45,16 @@ for (const [weapon, air, low, material, weight] of [
   ['sling', [1050,3150,.09], 246, 'skin', .31],
 ]) {
   cue('swing-' + weapon, .29, weapon === 'hammer' ? .26 : .20, o => {
-    sweep(o, 0, air[2], air[0], air[1], .45, -.12, .10, air[2] * .38);
+    const length = air[2];
+    rush(o, 0, length, .63, -.32, air[0], air[1], length * .59);
+    rush(o, length * .46, length * 1.13, .52, .33, air[1], air[0], length * .23);
+    if (weapon === 'blade') scrape(o, .086, .12, .29, true);
     if (weapon === 'hammer') membrane(o, .10, low, .17, .08);
     if (weapon === 'sling') impact(o, .035, .24, 'wood', .11);
   });
   cue('hit-' + weapon, .37, weapon === 'hammer' ? .48 : .39, o => {
     impact(o, .002, weight, material, .61);
+    if (weapon === 'sling') membrane(o, .011, 132, .31, .06);
     if (weapon === 'blade') sweep(o, .009, .094, 2200, 1300, .22, .17, .24, .006);
     if (weapon === 'spear') impact(o, .032, .21, 'skin', .18, -.12);
   });
@@ -95,21 +77,30 @@ cue('dash', .33, .29, o => {
   sweep(o, 0, .25, 560, 2070, .6, -.06, .04, .084);
   scrape(o, .09, .24, .35, false);
 }, .08);
-cue('fire', .69, .35, o => {
-  sweep(o, 0, .45, 202, 1890, .53, 0, .08, .036);
-  for (const [i, t] of [.045,.081,.14,.23,.33,.41].entries()) scrape(o, t, .19 - i * .018, i % 2 ? .4 : -.36, false);
-});
+function flame(o) {
+  rush(o, 0, .38, .77, 0, 695, 94, .031);
+  rush(o, .024, .55, .28, -.25, 173, 2600, .12);
+  rush(o, .042, .53, .24, .28, 198, 1800, .15);
+  scatter(o, .063, .52, 48, 'wood', .16);
+}
+cue('fire', .69, .35, flame);
 cue('acid', .57, .33, o => {
-  for (const [i, t] of [0,.037,.106,.153,.211,.299].entries()) {
-    sweep(o, t, .13, 410 + 57 * i, 171 + i * 18, .35 / (1 + i * .21), i % 2 ? -.38 : .32, .73, .003);
-  }
-  sweep(o, .052, .38, 4100, 1600, .17, .03);
+  rush(o, 0, .24, .42, 0, 1900, 540, .008);
+  droplets(o, .007, .38, 45, .16, 480);
+  droplets(o, .051, .42, 110, .05, 2470);
+  rush(o, .031, .48, .17, .15, 2900, 7800, .068);
 });
 cue('electric', .37, .36, o => {
-  for (const [i, t] of [0,.024,.079,.13].entries()) {
-    sweep(o, t, .071, 8800 - 750 * i, 1100, .60 / (1 + i * .42), i % 2 ? -.29 : .34, .41, .002);
+  for (const [i, t] of [0,.013,.043,.095,.102,.164,.204].entries()) {
+    const level = .78 / (1 + i * .29);
+    const pan = noise() * .52;
+    rush(o, t, .026, level, pan, 9800, 1700, .0003);
+    add(o, t, .059, level * .43, pan, time => {
+      const phase = tau * (124 * time + 2.8 * (1 - Math.exp(-time / .002)));
+      return Math.tanh(5 * Math.sin(phase + .16 * noise())) * Math.exp(-time / .013);
+    });
   }
-  sweep(o, .034, .16, 178, 67, .35, 0, .71, .006);
+  impact(o, .019, .74, 'skin', .52);
 });
 cue('earth', .95, .53, o => {
   impact(o, 0, 1.14, 'stone', .74);
@@ -119,7 +110,8 @@ cue('earth', .95, .53, o => {
 }, .33);
 cue('shatter', .68, .47, o => {
   impact(o, 0, .56, 'glass', .50);
-  for (const [i, t] of [.008,.024,.059,.084,.144].entries()) struck(o, t, 95 - 4 * i, .16 / (1 + i * .4), i % 2 ? -.45 : .42, true);
+  scatter(o, .006, .21, 39, 'glass', .21);
+  scatter(o, .179, .39, 22, 'glass', .11);
 });
 cue('roots', .61, .35, o => {
   sweep(o, 0, .40, 260, 110, .40, 0, .62);
@@ -130,19 +122,13 @@ cue('explosion', .96, .55, o => {
   sweep(o, .016, .60, 1700, 176, .58, .03, .15, .005);
   scrape(o, .112, .37, -.27, true);
 }, .38);
-for (const [surface, material, gain, grit] of [
-  ['pavement', 'stone', .21, 2300], ['earth', 'wood', .21, 1400],
-  ['wet', 'stone', .22, 3700], ['metal', 'iron', .20, 1900],
-]) {
-  cue('foot-' + surface, .26, gain, o => {
-    impact(o, .001, .24, material, .45, -.07);
-    impact(o, .047, .16, material, .24, .12);
-    sweep(o, .027, .11, grit, grit * .47, surface === 'wet' ? .50 : .26, .07, .08, .004);
-  }, .12);
+for (const surface of ['pavement', 'earth', 'wet', 'metal']) {
+  cue('foot-' + surface, .26, .21, o => step(o, surface), .12);
 }
 cue('step-wood', .29, .23, o => impact(o, 0, .41, 'wood', .51));
 cue('step-metal', .36, .27, o => impact(o, 0, .43, 'iron', .52));
 cue('break-wood', .46, .46, o => {
+  scatter(o, .024, .31, 57, 'wood', .21);
   impact(o, .001, .65, 'wood', .58);
   impact(o, .043, .33, 'wood', .28, .38);
   impact(o, .107, .24, 'wood', .20, -.45);
@@ -159,7 +145,7 @@ cue('gate', 1.02, .54, o => {
 }, .44);
 cue('fire-pot', .86, .51, o => {
   impact(o, 0, .52, 'glass', .53);
-  sweep(o, .018, .61, 305, 2650, .69, .11, .13, .07);
+  flame(o);
   scrape(o, .129, .35, -.30, true);
 });
 cue('ability-fall', 1.20, .70, o => {
@@ -215,7 +201,7 @@ cue('ability-spiess', .61, .48, o => {
   impact(o, .017, .62, 'wood', .41, -.19);
 });
 cue('ability-stand', 1.11, .49, o => {
-  impact(o, 0, .62, 'wood', .59);
+  impact(o, 0, .62, 'wood', .37);
   figure(o, [57,62,69], .056, .133, .44, 'brass');
 }, .39);
 cue('ability-wind', .46, .23, o => sweep(o, 0, .39, 130, 585, .44, -.06, .34, .14));
@@ -269,7 +255,7 @@ cue('death', 1.56, .38, o => {
 cue('boss-rage', 1.32, .56, o => {
   membrane(o, 0, 45, .68, 0, true);
   membrane(o, .098, 72, .51, -.18, true);
-  sweep(o, .018, .91, 220, 1100, .6, .03, .62);
+  growl(o, .034, 1.14, 35, .49);
   note(o, .185, 49, .75, .41, .39, 'brass');
 }, .41);
 
@@ -305,6 +291,17 @@ for (const [id, [instrument, pitches, material, step]] of Object.entries(motifs)
   cue(id, 1.82, .52, o => {
     impact(o, .004, .75, material, .56);
     figure(o, pitches, .039, step, .48, instrument);
+    if (id === 'rex' || id === 'rattenmutter') {
+      growl(o, .021, 1.39, id === 'rex' ? 32 : 46, .31);
+    } else if (id === 'spreehexe') {
+      droplets(o, .04, 1.18, 87, .105, 640);
+    } else if (id === 'brandmeister') {
+      flame(o);
+    } else if (instrument === 'glass') {
+      for (let i = 0; i < 7; i++) impact(o, i * step, .14, 'iron', i % 2 ? .11 : .22, i % 2 ? .52 : -.52);
+    } else {
+      scatter(o, .072, .67, 24, material, .13);
+    }
     bowed(o, .115, pitches[0] - 12, 1.30, .37, -.14);
     if (instrument === 'glass' || material === 'iron') scrape(o, .022, .27, .37, true);
     if (material === 'wood' || material === 'stone') sweep(o, .06, .61, 267, 142, .36, .18, .36);
