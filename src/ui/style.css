@@ -1126,7 +1126,7 @@ body:has(#title:not([hidden])) #run-actions { display: none; }
 }
 
 /* ---- U3 start screen: light, before the game loads. Title and choices left, the main options right. */
-#title { z-index: 30; padding: 0; overflow-y: auto; background: radial-gradient(ellipse at 30% 40%, #2a1c12 0%, #17110d 60%, #0e0a07 100%); }
+#title { z-index: 30; padding: 0; overflow-y: auto; align-items: start; /* a tall title (phone) scrolls from its top, the box centers itself */ background: radial-gradient(ellipse at 30% 40%, #2a1c12 0%, #17110d 60%, #0e0a07 100%); }
 .start-box { min-height: 100%; width: min(980px, 100%); margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px 40px; align-items: center; padding: var(--gut-t) max(16px, env(safe-area-inset-right)) 16px max(16px, env(safe-area-inset-left)); text-transform: none; letter-spacing: .02em; }
 .start-main, .start-opts { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .start-main h1 { font: 400 72px/0.95 var(--f-display); color: var(--ember); letter-spacing: 0; text-transform: none; text-shadow: 0 3px 0 #000; text-align: center; margin: 0; }
@@ -1143,6 +1143,10 @@ body:has(#title:not([hidden])) #run-actions { display: none; }
 .diff small { font-size: 14px; color: var(--dim); }
 .start-row { display: flex; gap: 8px; }
 .start-row .btn { flex: 1; padding: 10px 12px; }
+/* Trailer (layout A, 2026-12-17): under the title, above the network map; 16:9, poster until it plays. */
+.trailer { position: relative; aspect-ratio: 16 / 9; border: 1px solid var(--edge); border-radius: 6px; overflow: hidden; background: #0e0a07; margin-bottom: 4px; }
+.trailer video { display: block; width: 100%; height: 100%; object-fit: cover; cursor: pointer; }
+#trailer-play { position: absolute; inset: 0; margin: auto; width: 64px; height: 64px; border-radius: 50%; border: 2px solid var(--ember); background: rgba(14, 10, 7, .7); color: var(--ember); font-size: 26px; padding: 0 0 0 4px; }
 #loading { text-align: center; color: var(--ember); font-size: 16px; margin: 0; }
 #title.waiting .start-main .btn, #title.waiting .diff { opacity: .45; pointer-events: none; }
 .start-opts .orow { min-height: 48px; padding: 6px 12px; }
@@ -1155,6 +1159,7 @@ body:has(#title:not([hidden])) #run-actions { display: none; }
   .start-main h1 { font-size: 46px; }
   .start-main h1 span { font-size: 14px; margin-top: 2px; }
   .start-main .sub { font-size: 14px; margin: 0; }
+  .trailer { display: none; }
   .start-main .btn { padding: 6px 10px; font-size: 15px; }
   .start-main .btn small { font-size: 12px; margin-top: 0; }
   .start-main .btn.ghost { padding: 0; font-size: 12px; }
