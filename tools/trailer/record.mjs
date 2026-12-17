@@ -28,6 +28,9 @@ const SHOTS = {
   // Landmarks, 2 s each, the camera rises
   lm_turm: { q: 'map=alex&sky=a&cut=off', run: landmark('lm_turm', -25, -28, '-16, -2', rise(-25, -28, 35, 110, 100, 28, 46, 30, 74, 48), '1, 1, 1, 0.15') },
   lm_oberbaum: { q: 'map=xhain&cut=off', run: landmark('lm_oberbaum', 0, 0, '-40, -60', orbit(0, 0, 100, 125, 72, 70, 26, 32, 4), '2.6, 2.6, 1.6, 0.3') },
+  lm_wachturm: { q: 'map=xhain&cut=off', run: landmark('lm_wachturm', -226, -96, '-200, -60', orbit(-226, -96, 150, 170, 62, 52, 22, 42, 5), '2.6, 2.6, 1.6, 0.3') },
+  lm_thomas: { q: 'map=xhain&cut=off', run: landmark('lm_thomas', -114, -34, '-90, -10', orbit(-114, -34, 20, 40, 66, 54, 22, 42, 8), '2.6, 2.6, 1.6, 0.3') },
+  lm_bethanien: { q: 'map=xhain&cut=off', run: landmark('lm_bethanien', -238, -2, '-210, 20', orbit(-238, -2, 60, 80, 66, 54, 22, 42, 8), '2.6, 2.6, 1.6, 0.3') },
   lm_tor: { q: 'map=mitte&cut=off', run: landmark('lm_tor', 3, -62, '30, -62', orbit(3, -62, 80, 100, 62, 50, 18, 38, 7), '2.6, 2.6, 1.6, 0.3') },
   lm_spreepark: { q: 'map=koepenick&cut=off', run: landmark('lm_spreepark', -125, -30, '-110, -20', orbit(-125, -30, 50, 70, 64, 52, 24, 46, 8), '2.6, 2.6, 1.6, 0.3') },
   lm_schloss: { q: 'map=charlottenburg&cut=off', run: landmark('lm_schloss', -75, -60, '-75, -10', orbit(-75, -60, -12, 10, 80, 66, 22, 42, 6)) },
@@ -60,6 +63,18 @@ const SHOTS = {
     return ST.shot('uhr', { n: 80, wait: 46, hold: 120, gear: ['zit', 'siegsp'], hero: [71.6, -50], boss: true, foes: [['weltzeituhr', 72.2, -56.6, 1, [0, 9, 9]], ...ST.ring('uhrwerk', 72, -50.5, 4.6, -20, 30, 2), ...ST.ring('uhrwerk', 72, -50.5, 4.6, 150, 200, 2), ...ST.ring('wurzler', 72, -50.5, 2.7, 0, 180, 6)],
       act: i => ({ ultimate: i >= 20 && i < 24, attack: i >= 80 && i < 84 }),
       cam: t => ST.above(72, -52.6, 17 - t, 46, 2, -8 - t * 6) }); } },
+  // Dodging: a Brocken marks a circle under the hero, the hero rolls out to the side, the slam hits nothing
+  brocken: { q: 'map=alex&sky=a&spawn=brute,walker', free: [72, -50, 13], run: () => { ST.light(0.95, 1.2, 1.08, 0.45, { saturation: 1.4, contrast: 1.1 });
+    return ST.shot('brocken', { n: 100, wait: 30, gear: ['zit', 'zitklinge'], hero: [72, -49],
+      foes: [['brute', 74.2, -50.2, 1, [0.2, 9, 9]], ['brute', 69.6, -48.4, 1, [1.6, 9, 9]], ...ST.ring('walker', 72, -49, 3.4, 200, 340, 4, 0.5)],
+      evade: { delay: 26, reach: 6, gap: 50 }, act: i => ({ attack: i % 18 < 3 }),
+      cam: (t, p) => ST.above(ST.lerp(72, p.x, 0.6), ST.lerp(-49, p.z, 0.6), 11.5, 54, 1, 12) }); } },
+  // Dodging: raptors mark a line, then leap; the hero rolls aside
+  raptoren: { q: 'map=koepenick&spawn=raptor', free: [-104, -31, 10], run: () => { ST.light(2.4, 2.8, 1.4, 0.35, { saturation: 1.3 });
+    return ST.shot('raptoren', { n: 90, wait: 30, gear: ['spree', 'kraehe'], hero: [-103, -30],
+      foes: [['raptor', -107.5, -31, 0.8, [0.3, 0.3, 9]], ['raptor', -99, -33.5, 0.8, [1.4, 1.4, 9]], ['raptor', -102, -25.5, 0.8, [2.4, 2.4, 9]]],
+      evade: { delay: 14, reach: 9, gap: 40 }, act: i => ({ attack: i % 16 < 3 }),
+      cam: (t, p) => ST.above(ST.lerp(-103, p.x, 0.6), ST.lerp(-30, p.z, 0.6), 12, 52, 1, -15) }); } },
   // Xhain: rats round the hero, the ultimate
   ratten: { q: 'map=xhain&spawn=rattenmutter,rat', free: [8, 30, 10], run: () => { ST.light(1.8, 1.8, 1.25, 0.4); return ST.shot('ratten', { n: 75, wait: 30, hold: 30, gear: ['kiez', 'mauer'], hero: [8, 30], boss: true,
       foes: [['rattenmutter', 11, 26], ...ST.ring('rat', 8, 30, 3.2, 0, 330, 10, 0.4), ...ST.ring('rat', 8, 30, 5, 20, 340, 8, 0.4)],
@@ -90,6 +105,7 @@ try {
     const context = await browser.newContext({ viewport: { width: W, height: H }, locale: 'de-DE' });
     const page = await context.newPage();
     page.on('pageerror', e => console.log('PAGEERROR', String(e).slice(0, 200)));
+    page.on('console', m => { if (m.text().startsWith('roll')) console.log(m.text()); });
     const patch = (file, from, to) => page.route(`**/src/${file}*`, async r => {
       const res = await r.fetch(), a = await res.text(), b = a.replace(from, to);
       if (a === b) console.log('patch failed:', file);

@@ -47,7 +47,19 @@
     if (o.drops) st.T.spawnDebugDrops(s, o.drops);
     const put = (e, x, z) => Object.assign(e, { x, z, px: x, pz: z });
     const aim = () => { if (!foes.length) return null; const near = foes.filter(e => e.state !== 'dead').sort((a, b) => toward(p, a).l - toward(p, b).l)[0]; return toward(p, o.boss ? foes[0] : near ?? foes[0]); };
-    const input = (i, d) => ({ ...(d ? { aimX: d.x, aimZ: d.z } : {}), ...(o.act ? o.act(i, d, p) : {}) });
+    // evade: a foe within reach winds up (or starts its special) → roll sideways out of its line, then hit back
+    // after `delay` steps of its wind-up, so the telegraph is on screen before the roll
+    let lastRoll = -999, side = 1; const since = new Map();
+    const evade = i => {
+      if (!o.evade) return null;
+      for (const e of foes) { const w = e.state === 'windup' || e.state === 'special'; if (w && !since.has(e)) since.set(e, i); else if (!w) since.delete(e); }
+      if (i - lastRoll < (o.evade.gap ?? 50) || p.state === 'dodge') return null;
+      const f = (o.evade.boss ? foes.slice(0, 1) : foes).find(e => since.has(e) && i - since.get(e) >= (o.evade.delay ?? 0) && toward(p, e).l < (o.evade.reach ?? 9));
+      if (!f) return null;
+      const t = toward(p, f); lastRoll = i; side = -side; console.log('roll', name, i);
+      return { dodge: true, moveX: -t.z * side - t.x * 0.35, moveZ: t.x * side - t.z * 0.35 };
+    };
+    const input = (i, d) => { const roll = evade(i); return roll ?? { ...(d ? { aimX: d.x, aimZ: d.z } : {}), ...(o.act ? o.act(i, d, p) : {}) }; };
     for (let i = 0; i < (o.wait ?? 0); i++) { const d = aim(); st.cam = () => o.cam(0, p); one(d ? { aimX: d.x, aimZ: d.z } : {}); foes.forEach((e, j) => { put(e, o.foes[j][1], o.foes[j][2]); e.cd = (o.foes[j][4] ?? [9, 9, 9]).map(c => c || 0.5); }); if (i % 12 === 11) await pause(); }
     if (o.wait) put(p, ...o.hero);
     foes.forEach((e, j) => { e.cd = [...(o.foes[j][4] ?? [9, 9, 9])]; });

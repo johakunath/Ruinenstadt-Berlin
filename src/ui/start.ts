@@ -5,7 +5,7 @@ import { DEFAULT_DIFFICULTY, DIFFICULTIES, difficultyOf, type DifficultyId } fro
 import { PadNav, keyNav } from './focus';
 import { optionsScreen } from './options-screen';
 import { MAP_PLAY } from './maps';
-import { opts, profileSeg, row, toggle, volumeRange } from './settings';
+import { ecoListeners, opts, profileSeg, row, toggle, volumeRange } from './settings';
 import { onSteamDeck } from '../options';
 
 /** One-minute trailer at the top of the start screen (Johannes 2026-12-17, layout A): made by `tools/trailer/`. */
@@ -70,8 +70,8 @@ export class StartScreen {
   private trailer(): void {
     const v = this.root.querySelector<HTMLVideoElement>('#trailer')!, play = this.root.querySelector<HTMLButtonElement>('#trailer-play')!;
     const saver = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
-    const auto = !opts.eco && !saver && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let wanted = auto;
+    const auto0 = (): boolean => !saver && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let wanted = !opts.eco && auto0();
     const sync = (): void => {
       const show = wanted && !this.root.hidden && v.getClientRects().length > 0; // hidden on short landscape screens
       if (show) { if (!v.src) v.src = TRAILER; void v.play().catch(() => { wanted = false; play.hidden = false; }); } else if (!v.paused) v.pause();
@@ -80,6 +80,8 @@ export class StartScreen {
     const toggle = (): void => { wanted = !wanted || v.paused; if (!wanted) v.pause(); sync(); };
     play.addEventListener('click', toggle);
     v.addEventListener('click', toggle);
+    // Akkusparen switched on the title: on stops the loop (poster and ▶), off lets it play again
+    ecoListeners.push(on => { wanted = !on && auto0(); sync(); });
     addEventListener('resize', sync);
     new MutationObserver(sync).observe(this.root, { attributes: true, attributeFilter: ['hidden'] });
     sync();
