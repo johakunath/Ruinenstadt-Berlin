@@ -17,6 +17,8 @@ export interface SettingHooks {
   telemetry?(on: boolean): void;
 }
 export const settingHooks: SettingHooks = {};
+/** Also told when Akkusparen switches (the start screen trailer), next to the game's own hook. */
+export const ecoListeners: Array<(on: boolean) => void> = [];
 
 type BoolKey = 'sound' | 'music' | 'rumble' | 'eco' | 'showPerf' | 'telemetry' | 'autoAttack' | 'damageNumbers';
 const BOOL: BoolKey[] = ['sound', 'music', 'rumble', 'eco', 'showPerf', 'telemetry', 'autoAttack', 'damageNumbers'];
@@ -84,7 +86,7 @@ export function bindSettings(): void {
     storeOptions(opts);
     if (key === 'sound' || key === 'music') settingHooks.audio?.();
     if (key === 'showPerf') settingHooks.perf?.(opts.showPerf);
-    if (key === 'eco') settingHooks.eco?.(opts.eco);
+    if (key === 'eco') { settingHooks.eco?.(opts.eco); for (const f of ecoListeners) f(opts.eco); }
     if (key === 'telemetry') settingHooks.telemetry?.(opts.telemetry);
     syncSettings();
   });

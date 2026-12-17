@@ -5,8 +5,12 @@ import { DEFAULT_DIFFICULTY, DIFFICULTIES, difficultyOf, type DifficultyId } fro
 import { PadNav, keyNav } from './focus';
 import { optionsScreen } from './options-screen';
 import { MAP_PLAY } from './maps';
-import { opts, profileSeg, row, toggle, volumeRange } from './settings';
+import { ecoListeners, opts, profileSeg, row, toggle, volumeRange } from './settings';
 import { onSteamDeck } from '../options';
+
+/** One-minute trailer at the top of the start screen (Johannes 2026-12-17, layout A): made by `tools/trailer/`. */
+const TRAILER = new URL('../../assets/trailer/trailer.mp4', import.meta.url).href;
+const TRAILER_POSTER = new URL('../../assets/trailer/trailer.jpg', import.meta.url).href;
 
 export class StartScreen {
   readonly root = document.getElementById('title') as HTMLElement;
@@ -22,6 +26,7 @@ export class StartScreen {
       <section class="start-main">
         <h1>Ruinenstadt<span>Berlin</span></h1>
         <p class="sub" id="title-sub">Köpenick bei Nacht</p>
+        <div class="trailer"><video id="trailer" muted loop playsinline preload="none" poster="${TRAILER_POSTER}" aria-label="Trailer"></video><button id="trailer-play" type="button" aria-label="Trailer abspielen" hidden>▶</button></div>
         <div id="title-net"></div>
         <button id="resume" type="button" class="btn main" hidden>Weiter</button>
         <button id="play" type="button" class="btn main"><b>Losziehen</b><small>${MAP_PLAY[opts.map]}</small></button>
@@ -55,6 +60,31 @@ export class StartScreen {
     this.pad = new PadNav(this.root, () => this.active());
     this.setDifficulty(this.difficulty);
     this.keysHint();
+    this.trailer();
+  }
+
+  /**
+   * The trailer plays muted in a loop while the title shows. Akkusparen, reduced motion or a data saver: it waits
+   * for a tap. It stops while the title is hidden, so it never costs the running game anything.
+   */
+  private trailer(): void {
+    const v = this.root.querySelector<HTMLVideoElement>('#trailer')!, play = this.root.querySelector<HTMLButtonElement>('#trailer-play')!;
+    const saver = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
+    const auto0 = (): boolean => !saver && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let wanted = !opts.eco && auto0();
+    const sync = (): void => {
+      const show = wanted && !this.root.hidden && v.getClientRects().length > 0; // hidden on short landscape screens
+      if (show) { if (!v.src) v.src = TRAILER; void v.play().catch(() => { wanted = false; play.hidden = false; }); } else if (!v.paused) v.pause();
+      play.hidden = wanted;
+    };
+    const toggle = (): void => { wanted = !wanted || v.paused; if (!wanted) v.pause(); sync(); };
+    play.addEventListener('click', toggle);
+    v.addEventListener('click', toggle);
+    // Akkusparen switched on the title: on stops the loop (poster and ▶), off lets it play again
+    ecoListeners.push(on => { wanted = !on && auto0(); sync(); });
+    addEventListener('resize', sync);
+    new MutationObserver(sync).observe(this.root, { attributes: true, attributeFilter: ['hidden'] });
+    sync();
   }
 
   /** Visible and nothing on top of it (camp, options, intro). */
