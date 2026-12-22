@@ -39,7 +39,7 @@ import { MECH, mechGear, type MechSet, poseMech, TOWER_BONES, towerGear } from '
 import { poseZombie } from './enemy/pose-zombie';
 import { buildRat, poseRat, type Rat } from './enemy/rat';
 import { buildRug, poseRug, type Rug } from './enemy/rug';
-import { BUILD, CLOTH, CLOTH_BRIGADE, CYBER, EYES, FEST, type FestKey, type GearKey, OWN_MOVES, RAGS, REVUE, type RevueKey, SHAPE, STRAIGHT, STRAIGHT_ARMS, TINTS, UPRIGHT } from './enemy/tables';
+import { BUILD, CLOTH, CLOTH_BRIGADE, CYBER, EYES, FEST, type FestKey, type GearKey, OWN_MOVES, OWN_TINTS, RAGS, REVUE, type RevueKey, SHAPE, STRAIGHT, STRAIGHT_ARMS, TINTS, UPRIGHT } from './enemy/tables';
 import { groundY } from './ground';
 import type { LitMaterial, Materials } from './materials';
 import { ZAP_TIME } from './status-fx';
@@ -188,7 +188,7 @@ export class EnemyView {
     this.moves = ownSrc ? OWN_MOVES[opts.own!] : undefined;
     const src = skin === 'mech' ? mech!.small : skin === 'mechBig' ? mech!.big! : skin === 'zombie' ? ownSrc ?? (body === 'human' ? assets.human ?? assets.zombie : body === 'female' ? assets.female?.body ?? assets.zombie : assets.zombie) : skin === 'raptor' ? assets.raptor : assets.rex;
     // (crow, rat and the code-built bodies returned above)
-    const clips: Map<string, AnimationClip> = skin === 'mech' ? mech!.smallClips : skin === 'mechBig' ? mech!.bigClips! : skin === 'zombie' ? (ownSrc && assets.bosses ? (body === 'female' ? assets.bosses.female : assets.bosses.human) : body === 'female' && assets.female ? assets.female.clips : assets.zombieClips) : skin === 'raptor' ? assets.raptorClips : assets.rexClips;
+    const clips: Map<string, AnimationClip> = skin === 'mech' ? mech!.smallClips : skin === 'mechBig' ? mech!.bigClips! : skin === 'zombie' ? (ownSrc && assets.bosses && body !== 'zombie' ? (body === 'female' ? assets.bosses.female : assets.bosses.human) : body === 'female' && assets.female ? assets.female.clips : assets.zombieClips) : skin === 'raptor' ? assets.raptorClips : assets.rexClips;
     const model = cloneSkinned(src);
     this.model = model;
     this.inner.add(model);
@@ -384,7 +384,7 @@ export class EnemyView {
     const s = e.def.scale * (e.elite ? 1.15 : 1);
     // M16: the Spiegelbild is her mirror image, left to right.
     this.root.scale.set(s * b[0] * (e.kind === 'spiegelbild' ? -1 : 1), s * b[1], s * b[0]);
-    const tints = TINTS[e.kind];
+    const tints = (this.ownBody && OWN_TINTS[e.kind]) || TINTS[e.kind];
     const tint = tints[Math.floor(this.seed * tints.length)] as number;
     // WP5 (Johannes): every normal ghoul looks a little different, skin and rags; bosses keep their colours.
     const vary = this.skin === 'zombie' && !e.def.boss;

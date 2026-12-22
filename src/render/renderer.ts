@@ -561,7 +561,9 @@ export class GameRenderer {
       seen.add(e.id);
       let view = this.views.get(e.id);
       if (!view) {
-        const own = this.assets.bosses?.bodies.has(e.kind) ? ownKind(e.kind) : undefined;
+        // District dress (Blaumann, 1920s, Zecher) is cut to the shared ghoul body, so the Schlurfer keeps it there.
+        const dressed = e.def.body === 'zombie' && (this.opts.map?.def.id === 'alex' || sim.level.flavor === 'revue' || sim.level.flavor === 'fest');
+        const own = !dressed && this.assets.bosses?.bodies.has(e.kind) ? ownKind(e.kind) : undefined;
         view = this.pool.get(own ?? e.def.body)?.pop() ?? new EnemyView(this.assets, this.materials, e.def.body, profile.enemyShadows, { gdr: this.opts.map?.def.id === 'alex', clockRig: this.world.clockRig, own });
         if (!view.root.parent) this.scene.add(view.root);
         view.assign(e, sim.level.flavor === 'neon', sim.level.flavor === 'revue' || sim.level.flavor === 'fest' ? sim.level.flavor : null);
