@@ -92,6 +92,9 @@ export const TINTS: Record<EnemyKind, number[]> = {
   // M17: weathered blue-grey steel on the exposed head, neck and hands (board 2: a humanoid robot).
   zeitwart: [0x7c8a98],
 };
+/** Skin tints of a normal kind's own body, instead of `TINTS` (which also colours the shared body it keeps under
+ * district dress): bone, sallow and clay, lighter, so the thin body reads from the game camera. */
+export const OWN_TINTS: Partial<Record<EnemyKind, number[]>> = { walker: [0xf0e4cc, 0xdedcc0, 0xecd2b8] };
 /** Gear and cloth keys: the kinds, plus the Brigadeghul (the walker on Alexanderplatz). */
 export type GearKey = EnemyKind | 'brigade';
 /** M16: the 1920s dress of the plain Zeitlose on `revue` maps (render only, as the neon cables). */

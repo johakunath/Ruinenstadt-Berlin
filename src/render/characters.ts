@@ -38,9 +38,10 @@ import type { EnemyKind } from '../data/enemies';
  * H4: bosses with an own skinned body (Pixal3D on a FLUX picture of the base in its rest pose,
  * `tools/blender/boss_body.py`, `docs/local-ai-assets.md` › W8), on the skeleton of their base: `human` (human1.glb)
  * or `female` (human2.glb). Loaded with their base; their clips are the base's enemy set plus `BOSS_CLIPS`.
+ * `zombie`: on the ghoul skeleton with the ghoul clips, always loaded (the Schlurfer).
  */
 /** `normal`: a normal kind (LA4d); it loads wherever its base loads, since lots, waves and summons all bring it. */
-export const OWN_BODIES: Partial<Record<EnemyKind, { url: string; base: 'human' | 'female'; normal?: true }>> = {
+export const OWN_BODIES: Partial<Record<EnemyKind, { url: string; base: 'human' | 'female' | 'zombie'; normal?: true }>> = {
   feldwebel: { url: new URL('../../assets/characters/boss-feldwebel.glb', import.meta.url).href, base: 'human' },
   spreehexe: { url: new URL('../../assets/characters/boss-spreehexe.glb', import.meta.url).href, base: 'female' },
   hauptmann: { url: new URL('../../assets/characters/boss-hauptmann.glb', import.meta.url).href, base: 'human' },
@@ -61,6 +62,8 @@ export const OWN_BODIES: Partial<Record<EnemyKind, { url: string; base: 'human' 
   bassprediger: { url: new URL('../../assets/characters/boss-bassprediger.glb', import.meta.url).href, base: 'human' },
   // LA4d: the first normal enemy with an own body (Charlottenburg; summoned by the Conférencier and the Diva).
   scherbe: { url: new URL('../../assets/characters/body-scherbe.glb', import.meta.url).href, base: 'female', normal: true },
+  // Sculpted in Blender by script (tools/blender/ghoul_build.py, 2026-12-23): starved, open-mouthed, in rags.
+  walker: { url: new URL('../../assets/characters/body-walker.glb', import.meta.url).href, base: 'zombie', normal: true },
 };
 
 export interface CharacterAssets {
@@ -245,7 +248,7 @@ export async function loadCharacters(materials: Materials, mechs: boolean | 'sma
   const detail = detailTexture(materials.profile.anisotropy), detailLoad = loadDetail(detail);
   const mechLoad = mechs ? Promise.all((mechs === 'small' ? [mechUrl] : [mechUrl, mechBigUrl]).map((u) => loader.loadAsync(u))) as Promise<[GLTF, GLTF?]> : null;
   // H3: the human boss base only where a male humanoid boss can appear (review fix: not on Alexanderplatz or in the camp).
-  const own = (Object.entries(OWN_BODIES) as Array<[EnemyKind, { url: string; base: 'human' | 'female'; normal?: true }]>).filter(([k, o]) => (o.base === 'human' ? humans : females) && (!bosses || bosses.includes(k) || o.normal));
+  const own = (Object.entries(OWN_BODIES) as Array<[EnemyKind, { url: string; base: 'human' | 'female' | 'zombie'; normal?: true }]>).filter(([k, o]) => (o.base === 'zombie' || (o.base === 'human' ? humans : females)) && (!bosses || bosses.includes(k) || o.normal));
   // One load per file (the Spiegelbild shares the Spiegelpaar's), each kind gets its own clone in the view.
   const files = new Map<string, Promise<GLTF>>();
   const ownLoad = Promise.all(own.map(([, o]) => { let f = files.get(o.url); if (!f) files.set(o.url, (f = loader.loadAsync(o.url))); return f; }));

@@ -8,6 +8,7 @@
 //   &wake=strip (the Weltzeituhr waking up across the strip), &wake=0 (awake)
 //   &base=human1|human2 (H3 step 2, temporary): the zombie bodies on a human base candidate (tools/build-human.mjs)
 //   &revue=1 (M16 Charlottenburg dress)  &tier=1|2 (the Diva's broken gown tiers)  &guard=0 (the Logenbrecher's front down)
+//   &own=0 (the shared body instead of a kind's own one, for before and after)
 //   &portrait=1&kinds=walker,rex,brute+flink   Kodex portraits (tools/kodex-portraits.mjs): one square per kind,
 //     framed on the top of the body's bounding box (PORTRAIT overrides), warm key and cool rim light, Kodex card
 //     background; `kind+mod` renders the kind as that elite. PNG data URLs land in `window.portraits`.
@@ -26,6 +27,8 @@ import type { SpecialKind } from '../src/sim/threats';
 import type { EnemyState } from '../src/sim/types';
 
 const q = new URLSearchParams(location.search);
+/** `&own=0`: the shared body instead of a kind's own one (before and after). */
+const own = (k: EnemyKind): EnemyKind | undefined => (q.get('own') === '0' ? undefined : ownKind(k));
 
 /** Kodex portrait framing per kind: `top` share of the body's height from its top (default 0.42; 1 = whole body),
  * `yaw` camera angle from the front in degrees (default 28), `pitch` camera height (default 0.04, hunched ghouls -0.08 to see their faces), `zoom` (>1 closer), `lift` shifts the frame up (share of the frame). */
@@ -98,7 +101,7 @@ async function portraits(): Promise<void> {
     e.state = 'chase';
     e.speed = 0;
     if (def.wake) e.wake = 0;
-    const v = new EnemyView(assets, materials, def.body, false, { own: ownKind(k) });
+    const v = new EnemyView(assets, materials, def.body, false, { own: own(k) });
     v.assign(e, false, null);
     scene.add(v.root);
     for (let s = 0; s < 30; s++) v.update(e, 0, 1 / 30, false, 0);
@@ -204,7 +207,7 @@ const state = (q.get('state') ?? 'chase') as EnemyState;
 const special = q.get('special') as SpecialKind | null;
 // Build one view first so the gear kit starts loading its painted maps, then wait for the kit atlas (KA) and,
 // with `wait=ms`, for the timed ones (T8 fur and wool).
-new EnemyView(assets, materials, ENEMIES[kinds[0]!].body, false, { own: ownKind(kinds[0]!) }).assign(spawnEnemy(sim, 0, 0, kinds[0]!), false, null);
+new EnemyView(assets, materials, ENEMIES[kinds[0]!].body, false, { own: own(kinds[0]!) }).assign(spawnEnemy(sim, 0, 0, kinds[0]!), false, null);
 sim.enemies.length = 0;
 if (q.get('wait')) await new Promise((r) => setTimeout(r, Number(q.get('wait'))));
 await kitReady();
@@ -230,7 +233,7 @@ for (let i = 0; i < n; i++) {
   if (q.get('guard') === '0') e.guardOpen = 2;
   if (q.get('wake') === 'strip') e.wake = (def.wake ?? 0) * (1 - f);
   else if (q.get('wake') !== null) e.wake = Number(q.get('wake'));
-  const v = new EnemyView(assets, materials, def.body, false, { own: ownKind(k) });
+  const v = new EnemyView(assets, materials, def.body, false, { own: own(k) });
   v.assign(e, q.get('neon') === '1', q.get('revue') === '1' ? 'revue' : q.get('fest') === '1' ? 'fest' : null);
   scene.add(v.root);
   // Let fades and springs settle on the pose.
