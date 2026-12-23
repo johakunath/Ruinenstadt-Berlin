@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { charlottenburgMap } from '../data/charlottenburg';
-import { CHARLOTTENBURG_SKIES, mixSky, NIGHT_SKY, skyFor, skyZoneAt, zoneSkies } from './sky';
+import { CHARLOTTENBURG_SKIES, KOEPENICK_SKIES, mixSky, NIGHT_SKY, skyFor, skyZoneAt, zoneSkies } from './sky';
 import { SKY_BLEND, SkyBlend } from './sky-blend';
 
 describe('M16 sky per zone (step 3a)', () => {
@@ -40,5 +40,19 @@ describe('M16 sky per zone (step 3a)', () => {
     expect(blend.envZone).toBe(1);
     expect(blend.now).toBe(CHARLOTTENBURG_SKIES[1]);
     expect(blend.update(1 / 60, 0, 0)).toBe(false);
+  });
+});
+
+describe('Köpenick light variants', () => {
+  it('stays the night until a variant is asked for, and only on Köpenick', () => {
+    expect(skyFor('koepenick', null)).toBe(NIGHT_SKY);
+    for (const v of ['a', 'b', 'c'] as const) expect(skyFor('koepenick', v)).toBe(KOEPENICK_SKIES[v]);
+    expect(skyFor('xhain', 'a')).toBe(NIGHT_SKY);
+  });
+
+  it('mixSky switches the grade tints at the middle instead of blending arrays as numbers', () => {
+    const { a, c } = KOEPENICK_SKIES;
+    expect(mixSky(a, c, 0.2).look.cool).toEqual(a.look.cool);
+    expect(mixSky(a, c, 0.8).look.cool).toEqual(c.look.cool);
   });
 });

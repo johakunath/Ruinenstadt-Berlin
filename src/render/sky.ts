@@ -2,6 +2,7 @@
 // is night (`NIGHT_SKY`, the values the renderer always had). Alexanderplatz is the one daylight district
 // (story: 1989, autumn afternoon); its variants are compared with `?sky=a|b|c` until Johannes picks one.
 // The light count never changes: the sun is the moon's light, lamps stay pooled lights with lower strength.
+import type { Air } from './air';
 import type { Look } from './looks';
 
 export interface Sky {
@@ -22,6 +23,8 @@ export interface Sky {
   look: Partial<Look>;
   /** M15 Mitte (2089): wet streets, recoloured lanterns, the neon palette; other maps leave it out. */
   wet?: Wet;
+  /** Fog, lamp halos and light shafts drawn in the air (`air.ts`); left out: none. */
+  air?: Air;
 }
 
 /** Rain-wet neon night (Mitte, `docs/tasks/m15-mitte.md` step 3). */
@@ -53,6 +56,51 @@ export const NIGHT_SKY: Sky = {
   sun: { color: 0xa8dde2, intensity: 1.9, from: [-11, 24, 12] },
   lamps: 1,
   look: {},
+};
+
+/**
+ * Köpenick light variants (Johannes, 2026-12-23), compared with `?map=koepenick&sky=a|b|c`; without `sky` the night stays.
+ */
+export const KOEPENICK_SKIES: Record<'a' | 'b' | 'c', Sky> = {
+  // A Abendglut: the board. A low sun from the west rakes the streets, peach light on violet shadows, lamps just on.
+  a: {
+    id: 'koe-a',
+    background: 0x6f5872,
+    fog: 0x7a6078,
+    fogDensity: 0.009,
+    env: { top: [0.3, 0.3, 0.52], horizon: [0.95, 0.52, 0.36], lamps: 0.8, intensity: 0.7 },
+    hemi: { sky: 0x7486e6, ground: 0x3c3450, intensity: 1.1 },
+    sun: { color: 0xffbc88, intensity: 3.8, from: [-21, 13, 7] },
+    lamps: 0.45,
+    look: { exposure: 0.88, saturation: 1.06, split: 0.8, contrast: 1.18, bloom: 0.8, cool: [0.8, 0.92, 1.28], warm: [1.06, 1.0, 0.92] },
+    air: { mist: { color: 0x9c7488, density: 0.007, height: 1.3, banks: 0.8 }, lamps: 0.001, shafts: 0.002 },
+  },
+  // B Blaue Stunde: no sun, a bright blue-violet sky lights everything softly; lamps and windows burn amber against it.
+  b: {
+    id: 'koe-b',
+    background: 0x22355c,
+    fog: 0x283d6a,
+    fogDensity: 0.012,
+    env: { top: [0.2, 0.32, 0.62], horizon: [0.5, 0.34, 0.46], lamps: 1.1, intensity: 0.8 },
+    hemi: { sky: 0x7fa2ea, ground: 0x2a2a3a, intensity: 1.2 },
+    sun: { color: 0xa9b8ff, intensity: 1.2, from: [-13, 22, 9] },
+    lamps: 1.15,
+    look: { exposure: 1.0, saturation: 1.16, split: 0.55, contrast: 1.12, bloom: 0.9, cool: [0.86, 0.98, 1.15], warm: [1.12, 1.0, 0.82] },
+    air: { mist: { color: 0x4f6cac, density: 0.013, height: 1.1, banks: 0.9 }, lamps: 0.0013, shafts: 0.0012 },
+  },
+  // C Mondnebel: the darkest. Hard silver moon from the side, shafts between the houses, fog banks, few warm islands.
+  c: {
+    id: 'koe-c',
+    background: 0x070d12,
+    fog: 0x0a1319,
+    fogDensity: 0.016,
+    env: { top: [0.12, 0.18, 0.25], horizon: [0.03, 0.05, 0.08], lamps: 1, intensity: 0.4 },
+    hemi: { sky: 0x5f7f9a, ground: 0x15161a, intensity: 0.32 },
+    sun: { color: 0xbcd6ff, intensity: 2.1, from: [-20, 18, 6] },
+    lamps: 0.85,
+    look: { exposure: 0.95, saturation: 1.1, split: 0.5, contrast: 1.16, bloom: 0.85, cool: [0.84, 1.0, 1.12], warm: [1.12, 1.0, 0.84] },
+    air: { mist: { color: 0x3c5468, density: 0.013, height: 0.9, banks: 1 }, lamps: 0.001, shafts: 0.0017 },
+  },
 };
 
 /**
@@ -246,6 +294,7 @@ const mix3 = (a: readonly number[], b: readonly number[], k: number): [number, n
 export function mixSky(a: Sky, b: Sky, k: number): Sky {
   const look: Partial<Look> = {};
   for (const key of new Set([...Object.keys(a.look), ...Object.keys(b.look)]) as Set<keyof Look>) {
+    if (key === 'cool' || key === 'warm') { look[key] = k < 0.5 ? a.look[key] : b.look[key]; continue; }
     const va = a.look[key] ?? b.look[key]!, vb = b.look[key] ?? va;
     look[key] = mix(va, vb, k);
   }
@@ -268,6 +317,7 @@ export function skyFor(mapId: string | undefined, variant: string | null): Sky {
   if (mapId === 'wedding') return WEDDING_SKY;
   if (mapId === 'turm') return TURM_SKIES[0]!;
   if (mapId === 'charlottenburg') return CHARLOTTENBURG_SKIES[variant === 'one' ? 1 : 0]!;
+  if (mapId === 'koepenick' && (variant === 'a' || variant === 'b' || variant === 'c')) return KOEPENICK_SKIES[variant];
   if (mapId !== 'alex') return NIGHT_SKY;
   return ALEX_SKIES[(variant === 'b' || variant === 'c' ? variant : 'a')];
 }

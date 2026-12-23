@@ -261,7 +261,7 @@ export class GameRenderer {
         o.radius = v.size * 1.3;
       }
       return n;
-    }, (out) => this.content.lootSpheres(out));
+    }, (out) => this.content.lootSpheres(out), this.sky.air && world.pool ? { ...this.sky.air, sun: world.moon, lights: world.pool } : undefined);
     this.resize();
   }
 
@@ -359,6 +359,7 @@ export class GameRenderer {
   /** Debug hook (`window.__game.teleport`): the camera and sky jump to (x, z) as on a lift ride. */
   jumpTo(x: number, z: number): void {
     this.cam.snap(x, z, groundY(x, z));
+    this.world.snapLamps?.(x, z);
     if (this.skyBlend) {
       this.skyBlend.snap(x, z);
       this.applySky(this.skyBlend.now);
@@ -624,7 +625,7 @@ export class GameRenderer {
     this.debug?.update(sim, alpha);
 
     this.renderer.info.reset();
-    this.post.render(dt, shadows);
+    this.post.render(dt, shadows, this.time, groundY(sim.player.x, sim.player.z));
     this.perf.calls = this.renderer.info.render.calls;
     this.perf.triangles = this.renderer.info.render.triangles;
     // CPU only: WebGL work runs on after this returns (GPU-bound frames show as late frames, not here).

@@ -607,6 +607,14 @@ export function buildMapWorld(materials: Materials, m: MapDef, lots: Lot[], prop
     ...(turm ? { turm } : {}),
     ...(riddles ? { riddles } : {}),
     hemi,
+    pool: pool.map((p) => p.light),
+    snapLamps(x: number, z: number): void {
+      hx = x;
+      hz = z;
+      for (const slot of pool) slot.spot = null;
+      pick();
+      for (const slot of pool) slot.weight = slot.spot ? 1 : 0;
+    },
     setLamps(k: number): void {
       lampK = k / (sky.lamps || 1);
       if (!glows) {
