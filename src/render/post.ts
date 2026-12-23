@@ -1,5 +1,5 @@
 // Post-processing chain. Profile and look decide which passes exist:
-//   beauty → [GTAO] → ink → hidden hero contour → bloom → grade → output → [FXAA]
+//   beauty → [mirror] → [GTAO] → ink → [air] → hidden hero contour → bloom → grade → output → [FXAA]
 // GTAO and the ink outline share one normal/depth pre-pass.
 import {
   DataTexture, DepthTexture, HalfFloatType, MeshNormalMaterial, NearestFilter, NoBlending, Vector2, WebGLRenderTarget,
@@ -15,6 +15,8 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import type { Look } from './looks';
 import type { Profile } from './profile';
 import { HeroOutline } from './hero-outline';
+import { MirrorPass } from './mirror';
+import { type Air, AirPass, type AirSource } from './air';
 
 const VERT = /* glsl */ `
   varying vec2 vUv;
@@ -80,6 +82,8 @@ const GradeShader = {
     vignette: { value: 0.5 },
     exposure: { value: 1 },
     shoulder: { value: 1 },
+    cool: { value: [0.78, 1.06, 1.08] },
+    warm: { value: [1.1, 1.0, 0.86] },
   },
   vertexShader: VERT,
   fragmentShader: /* glsl */ `
@@ -90,6 +94,8 @@ const GradeShader = {
     uniform float vignette;
     uniform float exposure;
     uniform float shoulder;
+    uniform vec3 cool;
+    uniform vec3 warm;
     varying vec2 vUv;
     void main() {
       vec3 c = texture2D(tDiffuse, vUv).rgb * exposure;
@@ -102,9 +108,7 @@ const GradeShader = {
         c *= nl / l;
         l = nl;
       }
-      // Köpenick: shadows lean teal-green, lights lean amber.
-      vec3 cool = vec3(0.78, 1.06, 1.08);
-      vec3 warm = vec3(1.1, 1.0, 0.86);
+      // Default: shadows lean teal-green, lights lean amber (Look.cool, Look.warm).
       c *= mix(vec3(1.0), mix(cool, warm, smoothstep(0.03, 0.6, l)), split);
       c = mix(vec3(l), c, saturation);
       c = pow(max(c, 0.0) / 0.18, vec3(contrast)) * 0.18;
@@ -122,6 +126,8 @@ export class Post {
   private readonly ink: ShaderPass | null = null;
   private readonly gtao: GTAOPass | null = null;
   private readonly bloom: UnrealBloomPass;
+  private readonly air: AirPass | null = null;
+  private readonly mirror: MirrorPass | null = null;
 
   constructor(
     private readonly renderer: WebGLRenderer,
@@ -132,6 +138,9 @@ export class Post {
     heroBounds?: (out: Sphere) => Sphere,
     enemyBounds?: (out: Sphere[]) => number,
     lootBounds?: (out: Sphere[]) => number,
+    air?: { air: Air; source: AirSource; shafts: boolean },
+    /** The map has puddles or water that mirror (`map/wear.ts`). */
+    mirror = false,
   ) {
     // Leistung: the beauty target carries depth for the ink pass (both composer buffers get a copy).
     const beautyDepth = profile.inkFromBeauty && look.outline > 0 && profile.msaa === 0;
@@ -145,6 +154,10 @@ export class Post {
       ? new WebGLRenderTarget(4, 4, { minFilter: NearestFilter, magFilter: NearestFilter, type: HalfFloatType, depthTexture: new DepthTexture(4, 4) })
       : null;
 
+    if (profile.id === 'qualitaet' && mirror && this.gbuffer?.depthTexture) {
+      this.mirror = new MirrorPass(this.gbuffer.depthTexture, camera);
+      this.composer.addPass(this.mirror);
+    }
     if (profile.gtao && this.gbuffer) {
       this.gtao = new GTAOPass(scene, camera as Camera, 4, 4, { depthTexture: this.gbuffer.depthTexture ?? undefined, normalTexture: this.gbuffer.texture });
       this.gtao.updateGtaoMaterial({ radius: 0.9, distanceExponent: 1.4, thickness: 1.2, scale: 1.25, samples: 12 });
@@ -168,6 +181,11 @@ export class Post {
       u.far!.value = camera.far;
       this.composer.addPass(this.ink);
     }
+    // Needs the pre-pass depth: Leistung draws none, so it keeps the sky's colours without the air.
+    if (air && this.gbuffer?.depthTexture) {
+      this.air = new AirPass(this.gbuffer.depthTexture, air.air, air.source, camera, air.shafts && profile.id === 'qualitaet');
+      this.composer.addPass(this.air);
+    }
     this.heroOutline = new HeroOutline(scene, camera, heroBounds, enemyBounds, lootBounds);
     this.composer.addPass(this.heroOutline);
     this.bloom = new UnrealBloomPass(new Vector2(4, 4), 0.42 * profile.bloomStrength * look.bloom, 0.5, 1.0);
@@ -179,6 +197,8 @@ export class Post {
     grade.uniforms.vignette!.value = look.vignette;
     grade.uniforms.exposure!.value = look.exposure;
     grade.uniforms.shoulder!.value = look.shoulder;
+    if (look.cool) grade.uniforms.cool!.value = look.cool;
+    if (look.warm) grade.uniforms.warm!.value = look.warm;
     this.composer.addPass(grade);
     this.composer.addPass(new OutputPass());
     // FXAA after tone mapping smooths the ink line and, in Leistung (no MSAA), every geometry edge.
@@ -191,12 +211,15 @@ export class Post {
   private readonly gradePass: ShaderPass;
 
   /** M16 sky per zone: grade and bloom strength follow the blended sky (uniforms only, no recompile). */
-  grade(look: Look): void {
+  grade(look: Look, air?: Air): void {
+    if (air) this.air?.set(air);
     const u = this.gradePass.uniforms;
     u.saturation!.value = look.saturation;
     u.contrast!.value = look.contrast;
     u.split!.value = look.split;
     u.exposure!.value = look.exposure;
+    if (look.cool) u.cool!.value = look.cool;
+    if (look.warm) u.warm!.value = look.warm;
     this.bloom.strength = 0.42 * this.profile.bloomStrength * look.bloom;
   }
 
@@ -227,7 +250,9 @@ export class Post {
    * is set right before the beauty pass so the shadow render uses the main camera's layers, never
    * those of the contour or normal/depth passes (three filters casters by the rendering camera).
    */
-  render(dt: number, shadows: boolean): void {
+  render(dt: number, shadows: boolean, time = 0, groundY = 0, thin = 1): void {
+    this.air?.update(time, groundY, thin);
+    this.mirror?.update();
     this.heroOutline.prepare(this.renderer);
     if (this.gbuffer) {
       // Normal and depth of solid geometry only: no cards, glows or effects (FX layer).

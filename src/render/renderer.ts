@@ -261,7 +261,7 @@ export class GameRenderer {
         o.radius = v.size * 1.3;
       }
       return n;
-    }, (out) => this.content.lootSpheres(out));
+    }, (out) => this.content.lootSpheres(out), this.sky.air && world.pool ? { air: this.sky.air, source: { sun: world.moon, lights: world.pool }, shafts: (zs ?? [this.sky]).some((s) => (s.air?.shafts ?? 0) > 0) } : undefined, !!world.wear);
     this.resize();
   }
 
@@ -312,7 +312,7 @@ export class GameRenderer {
       this.world.moon.intensity = s.sun.intensity;
     }
     this.world.setLamps?.(s.lamps);
-    this.post.grade({ ...this.opts.look, ...s.look });
+    this.post.grade({ ...this.opts.look, ...s.look }, s.air);
   }
 
   /** Akkusparen: at most 1× pixel ratio (main.ts also caps the frame rate). */
@@ -359,6 +359,7 @@ export class GameRenderer {
   /** Debug hook (`window.__game.teleport`): the camera and sky jump to (x, z) as on a lift ride. */
   jumpTo(x: number, z: number): void {
     this.cam.snap(x, z, groundY(x, z));
+    this.world.snapLamps?.(x, z);
     if (this.skyBlend) {
       this.skyBlend.snap(x, z);
       this.applySky(this.skyBlend.now);
@@ -620,11 +621,12 @@ export class GameRenderer {
     if (this.campView && this.campLayout) this.campView.update(campStates(sim), this.time, campPlaceAt(this.campLayout, px, pz)?.id ?? null, px, pz);
     this.fx.update(sim, alpha, dt, frozen, this.cam.pixelScale(this.height), py + leap, this.hero.thrustTipY());
     this.weather.update(dt, px, pz, this.time);
+    if (this.world.wear) this.world.wear.uRain.value = this.weather.rain;
     this.critters?.update(sim, dt, px, pz);
     this.debug?.update(sim, alpha);
 
     this.renderer.info.reset();
-    this.post.render(dt, shadows);
+    this.post.render(dt, shadows, this.time, groundY(sim.player.x, sim.player.z), 1 - 0.9 * (reveal?.weight ?? 0));
     this.perf.calls = this.renderer.info.render.calls;
     this.perf.triangles = this.renderer.info.render.triangles;
     // CPU only: WebGL work runs on after this returns (GPU-bound frames show as late frames, not here).

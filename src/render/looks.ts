@@ -19,6 +19,9 @@ export interface Look {
   exposure: number;
   /** Linear luminance where the highlight shoulder starts; above it values roll off softly. */
   shoulder: number;
+  /** Split toning tints of shadows and lights; left out: teal and amber. */
+  cool?: [number, number, number];
+  warm?: [number, number, number];
 }
 
 export const LOOK: Look = {

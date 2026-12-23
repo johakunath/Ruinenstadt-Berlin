@@ -277,7 +277,69 @@ export function generateProps(m: MapDef, lots: Lot[]): Prop[] {
   stringLights(m, props, hit, rng);
   fillLight(m, lots, props, hit, rng);
   supplies(m, props, hit);
+  props.push(...roadScenes(m, lots, props));
   return props;
+}
+
+/** Part of a roadside scene: kind, metres along the street, metres in from the kerb, turn to the street, size. */
+type ScenePart = readonly [kind: Prop['kind'], along: number, inward: number, turn: number, size: number];
+const ACROSS = Math.PI / 2;
+/**
+ * Small stories at the kerb (streets with life, K1 step 3): each reaches at most `SCENE_DEPTH` into the road.
+ * Nothing breakable (that would pay out more Schrott) and no light (the light gaps are already filled).
+ */
+export const ROAD_SCENES: ReadonlyArray<readonly ScenePart[]> = [
+  // A given-up checkpoint: a sandbag wall, tank traps, a barrier pushed aside.
+  [['sandbags', -1.1, 1.6, ACROSS, 1], ['sandbags', 1.0, 2.0, ACROSS + 0.12, 1.1], ['tankTrap', 3.1, 1.2, 0.6, 1], ['tankTrap', -3.4, 1.9, 1.4, 1], ['barrier', -5.6, 1.1, 0.5, 2], ['planks', 0.2, 0.4, 0.8, 1]],
+  // A crash: two cars into each other, rubble round them.
+  [['car', -1.9, 1.3, 0.22, 1], ['car', 2.7, 1.5, -0.5, 1], ['rubble', 5.6, 1.0, 0, 0.6], ['planks', 0.6, 2.6, 0.4, 1]],
+  // A wreck that the plants have taken.
+  [['car', 0, 1.2, 0.1, 1], ['bush', -2.9, 0.6, 0, 1], ['flowers', 2.9, 0.8, 0.3, 1], ['rubble', -4.4, 1.2, 0, 0.7], ['bush', 3.6, 0.3, 0, 0.8]],
+  // A dump of building material nobody came back for.
+  [['pallets', -1.4, 0.9, 0.2, 1], ['pallets', 0.2, 1.1, -0.3, 1], ['rubble', 2.0, 1.3, 0, 0.9], ['barrier', -3.6, 1.0, 0.25, 2], ['planks', 3.4, 0.8, 0.9, 1]],
+];
+/** Middle of the innermost part, from the kerb. A street keeps at least `SCENE_LANE` metres free beside a scene. */
+export const SCENE_DEPTH = 2.6;
+const SCENE_LANE = 2.4;
+
+/** Roadside scenes along the streets between the fights. Own random stream: the props above stay where they were. */
+export function roadScenes(m: MapDef, lots: Lot[], props: readonly Prop[]): Prop[] {
+  const rng = new Rng(m.seed + 173);
+  const out: Prop[] = [];
+  let last = -1;
+  const free = (x: number, z: number, r: number): boolean =>
+    !isWater(m, x, z) && !onBridge(m, x, z, 3) && edgeDist(m, x, z) > EDGE_CLEAR + r + 1 && Math.hypot(x - m.start.x, z - m.start.z) > 9 &&
+    !m.encounters.some((e) => Math.hypot(x - e.x, z - e.z) < e.r + 2.5) && !m.zones.some((zn) => Math.hypot(x - zn.entry.x, z - zn.entry.z) < 6) &&
+    !m.terraces.some((t) => polyEdgeDist(t.poly, x, z) < r + 2 || onStair(t, x, z, r + 2) !== null) && !lotFront(lots, x, z, r) &&
+    !lots.some((l) => inLot(l, x, z, r + 0.6)) && !m.landmarks.some((l) => Math.hypot(x - l.x, z - l.z) < Math.hypot(l.hx, l.hz) + r + 1) &&
+    barrierDist(m, x, z) > r + 1.5 && !inRailYard(m, x, z, r + 1) && !props.some((p) => Math.hypot(x - p.x, z - p.z) < r + (p.kind === 'bus' || p.kind === 'tram' || p.kind === 'van' ? 7 : 1.6));
+  for (const s of m.streets) {
+    if (s.kind === 'path' || s.width / 2 < SCENE_DEPTH || s.width - SCENE_DEPTH - 1 < SCENE_LANE) continue;
+    const others = { ...m, streets: m.streets.filter((o) => o !== s) };
+    // On a narrow street a parked car opposite would close the lane: only bare stretches there.
+    const onRoad = s.width < 11 ? props.filter((p) => streetDist(m, p.x, p.z).street === s && lineDist(s.pts, p.x, p.z) < s.width / 2 + 0.3) : [];
+    for (let i = 1; i < s.pts.length; i++) {
+      const [ax, az] = s.pts[i - 1] as Pt, [bx, bz] = s.pts[i] as Pt;
+      const len = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / len, dz = (bz - az) / len, yaw = Math.atan2(dx, dz);
+      for (let t = rng.range(7, 16); t < len - 7; t += 3) {
+        if (onRoad.some((p) => Math.hypot(ax + dx * t - p.x, az + dz * t - p.z) < (p.kind === 'bus' || p.kind === 'tram' || p.kind === 'van' ? 13 : 9.5))) continue;
+        const pick = (last + 1 + rng.int(ROAD_SCENES.length - 1)) % ROAD_SCENES.length, first = rng.pick([-1, 1]), flip = rng.pick([-1, 1]);
+        for (const side of [first, -first]) {
+          const parts = ROAD_SCENES[pick]!.map(([kind, along, inward, turn, size]): Prop => {
+            const a = t + along * flip, off = side * (s.width / 2 - inward);
+            return { kind, x: ax + dx * a - dz * off, z: az + dz * a + dx * off, rot: yaw + turn * flip * side, size };
+          });
+          // The whole scene or nothing: half a checkpoint tells no story. Tram tracks and crossings stay clear.
+          if (!parts.every((p) => free(p.x, p.z, p.kind === 'car' ? 2 : 1) && streetDist(others, p.x, p.z).d > 1.5) || (s.tram && s.width < 11)) continue;
+          out.push(...parts);
+          last = pick;
+          t += rng.range(22, 38);
+          break;
+        }
+      }
+    }
+  }
+  return out;
 }
 
 /**

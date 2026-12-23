@@ -67,6 +67,8 @@ export interface BreakableView {
 }
 
 export interface World {
+  /** Shared values of the worn ground and water shaders (`map/wear.ts`); undefined on maps without them. */
+  wear?: import('./map/wear').WearUniforms;
   group: Group;
   moon: DirectionalLight;
   lights: FlickerLight[];
@@ -89,6 +91,10 @@ export interface World {
   turm?: import('./turm-world').TurmView;
   /** M16 sky per zone: the hemisphere light, and a lamp scale (pooled lights and glow decals) relative to the build sky. */
   hemi?: import('three').HemisphereLight;
+  /** The pooled lamp lights of a big map (their halos in `air.ts`). */
+  pool?: readonly import('three').PointLight[];
+  /** The pool takes the lamps round (x, z) at full strength at once (debug jumps, screenshots). */
+  snapLamps?(x: number, z: number): void;
   setLamps?(k: number): void;
   /** M16 step 6c: maze plinths, hedge gate and mirrors (Charlottenburg). */
   riddles?: import('./charlottenburg-riddles').RiddleView;

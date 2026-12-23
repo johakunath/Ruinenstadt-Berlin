@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { charlottenburgMap } from '../data/charlottenburg';
-import { CHARLOTTENBURG_SKIES, mixSky, NIGHT_SKY, skyFor, skyZoneAt, zoneSkies } from './sky';
+import { CHARLOTTENBURG_SKIES, KOEPENICK_SKY, mixSky, skyFor, TURM_SKIES, XHAIN_SKY, NIGHT_SKY, skyZoneAt, zoneSkies } from './sky';
 import { SKY_BLEND, SkyBlend } from './sky-blend';
 
 describe('M16 sky per zone (step 3a)', () => {
@@ -40,5 +40,22 @@ describe('M16 sky per zone (step 3a)', () => {
     expect(blend.envZone).toBe(1);
     expect(blend.now).toBe(CHARLOTTENBURG_SKIES[1]);
     expect(blend.update(1 / 60, 0, 0)).toBe(false);
+  });
+});
+
+describe('light per map (K1)', () => {
+  it('every map has its own sky with air', () => {
+    const ids = ['koepenick', 'xhain', 'alex', 'mitte', 'charlottenburg', 'wedding', 'turm', 'tunnel', 'lager'];
+    const skies = ids.map((id) => skyFor(id, null));
+    expect(new Set(skies.map((s) => s.id)).size).toBe(ids.length);
+    for (const s of [...skies, ...CHARLOTTENBURG_SKIES, ...TURM_SKIES]) expect(s.air, s.id).toBeDefined();
+  });
+
+  it('mixSky blends the air and switches the grade tints at the middle', () => {
+    const [a, b] = [KOEPENICK_SKY, XHAIN_SKY];
+    expect(mixSky(a, b, 0.5).air!.mist.density).toBeCloseTo((a.air!.mist.density + b.air!.mist.density) / 2);
+    expect(mixSky(a, { ...b, air: undefined }, 1).air!.lamps).toBe(0);
+    expect(mixSky(a, b, 0.2).look.cool).toEqual(a.look.cool);
+    expect(mixSky(a, b, 0.8).look.cool).toEqual(b.look.cool);
   });
 });

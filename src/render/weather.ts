@@ -148,6 +148,8 @@ export class Weather {
     const a = areaAt(this.map, x, z);
     return (a && this.table[a.id]) || 'clear';
   }
+  /** How hard it rains right now, 0 to 1 (fades with the layer). */
+  get rain(): number { return this.layers.rain.level; }
   update(dt: number, hx: number, hz: number, time: number): void {
     this.kind = this.kindAt(hx, hz);
     const k = this.kind;
