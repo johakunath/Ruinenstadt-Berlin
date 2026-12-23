@@ -634,7 +634,7 @@ export class GameRenderer {
       this.world.wear.uFill.value.copy(this.heroLight.position).applyMatrix4(this.cam.camera.matrixWorldInverse);
     }
     setWind(this.time, 0.75 + 0.6 * this.weather.rain, px, py, pz);
-    this.drift?.update(px, py, pz);
+    this.drift?.update(px, pz);
     this.critters?.update(sim, dt, px, pz);
     this.debug?.update(sim, alpha);
 

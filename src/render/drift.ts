@@ -1,16 +1,23 @@
 // Leaves and torn paper that the wind drives along the ground: they slide, hop and tumble in the gusts of `WIND`.
-// One instanced draw call on FX_LAYER, moved in the vertex shader inside a box that follows the hero. The same
+// One instanced draw call on FX_LAYER inside a box that follows the hero: the path of each piece is worked out here,
+// on the ground under it (slopes, terraces), hop and tumble in the vertex shader. The same
 // count on Qualität and Ausgewogen, half on Leistung. Not in tunnels, the camp or the tower.
-import { DoubleSide, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshLambertMaterial, PlaneGeometry, Vector3 } from 'three';
+import { DoubleSide, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshLambertMaterial, PlaneGeometry } from 'three';
 import { Rng } from '../sim/math';
+import { groundY } from './ground';
 import { FX_LAYER } from './layers';
 import { WIND } from './wind';
 
 const BOX_X = 34, BOX_Z = 30;
 
+/** `v` brought into -size/2 to size/2. */
+const wrap = (v: number, size: number): number => (((v + size / 2) % size) + size) % size - size / 2;
+
 export class Drift {
   readonly mesh: InstancedMesh;
-  private readonly centre = { value: new Vector3() };
+  private readonly seed: Float32Array;
+  /** Where each piece lies: x, ground height, z, and its size share (0 at the rim of the box). */
+  private readonly spot: InstancedBufferAttribute;
 
   /** `count` pieces, `paper` = share of them that is newspaper. */
   constructor(count: number, paper: number) {
@@ -18,19 +25,17 @@ export class Drift {
     const seed = new Float32Array(count * 4);
     for (let i = 0; i < count; i++) seed.set([rng.next() * BOX_X, rng.next() * BOX_Z, rng.next(), i < count * paper ? 1 : 0], i * 4);
     geo.setAttribute('seed', new InstancedBufferAttribute(seed, 4));
+    this.seed = seed;
+    this.spot = new InstancedBufferAttribute(new Float32Array(count * 4), 4).setUsage(DynamicDrawUsage);
+    geo.setAttribute('spot', this.spot);
     const mat = new MeshLambertMaterial({ side: DoubleSide });
     mat.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, { uWind: WIND.uWind, uCentre: this.centre });
+      Object.assign(shader.uniforms, { uWind: WIND.uWind });
       shader.vertexShader = shader.vertexShader
-        .replace('void main() {', 'attribute vec4 seed;\nuniform vec2 uWind;\nuniform vec3 uCentre;\nvarying vec4 vDrift;\nvoid main() {')
+        .replace('void main() {', 'attribute vec4 seed;\nattribute vec4 spot;\nuniform vec2 uWind;\nvarying vec4 vDrift;\nvoid main() {')
         .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
         .replace('#include <begin_vertex>', /* glsl */ `
   float own = seed.z * 6.2832, t = uWind.x;
-  // Travel is the integral of the gust, so a piece never slides backwards; it rests between gusts.
-  float ride = t * 0.55 - 0.55 * cos(t * 0.9 + own) - 0.2 * cos(t * 0.37 + own * 2.0);
-  vec2 box = vec2(${BOX_X.toFixed(1)}, ${BOX_Z.toFixed(1)});
-  vec2 at = seed.xy + ride * vec2(1.0, 0.42) * (0.7 + 0.8 * seed.z);
-  at = mod(at - uCentre.xz + box * 0.5, box) - box * 0.5;
   float blow = clamp(sin(t * 0.9 + own) * 0.7 + 0.3, 0.0, 1.0) * uWind.y;
   float hop = abs(sin(t * (1.7 + seed.z) + own * 3.0)) * blow * (0.25 + 0.75 * fract(seed.z * 7.0));
   float size = seed.w > 0.5 ? 0.34 : 0.17;
@@ -38,10 +43,7 @@ export class Drift {
   vec3 q = vec3(position.x * size, 0.0, position.z * size * 0.72);
   q = vec3(q.x, q.z * sin(roll), q.z * cos(roll));
   q = vec3(q.x * cos(turn) + q.z * sin(turn), q.y, q.z * cos(turn) - q.x * sin(turn));
-  vec3 transformed = q + vec3(uCentre.x + at.x, uCentre.y + 0.05 + size * 0.36 * abs(sin(roll)) + hop, uCentre.z + at.y);
-  // Shrinks to nothing at the rim of the box, so nothing pops in.
-  vec2 rim = smoothstep(box * 0.5, box * 0.5 - 2.5, abs(at));
-  transformed = mix(vec3(uCentre.x + at.x, transformed.y, uCentre.z + at.y), transformed, rim.x * rim.y);
+  vec3 transformed = q * spot.w + spot.xyz + vec3(0.0, 0.05 + size * 0.36 * abs(sin(roll)) + hop, 0.0);
   vDrift = vec4(position.xz * 2.0, seed.zw);`);
       shader.fragmentShader = shader.fragmentShader
         .replace('void main() {', 'varying vec4 vDrift;\nvoid main() {')
@@ -71,5 +73,17 @@ export class Drift {
     this.mesh.receiveShadow = true;
   }
 
-  update(x: number, y: number, z: number): void { this.centre.value.set(x, y, z); }
+  update(x: number, z: number): void {
+    const { seed, spot } = this, t = WIND.uWind.value.x;
+    for (let i = 0; i < spot.count; i++) {
+      const own = seed[i * 4 + 2]!, a = own * 6.2832;
+      // Travel is the integral of the gust: a piece runs in the gust and all but rests between two.
+      const ride = (t * 0.55 - 0.55 * Math.cos(t * 0.9 + a) - 0.2 * Math.cos(t * 0.37 + a * 2)) * (0.7 + 0.8 * own);
+      const dx = wrap(seed[i * 4]! + ride - x, BOX_X), dz = wrap(seed[i * 4 + 1]! + ride * 0.42 - z, BOX_Z);
+      // Shrinks to nothing at the rim of the box, so nothing pops in.
+      const rim = Math.min(1, (BOX_X / 2 - Math.abs(dx)) / 2.5, (BOX_Z / 2 - Math.abs(dz)) / 2.5);
+      spot.setXYZW(i, x + dx, groundY(x + dx, z + dz), z + dz, Math.max(0, rim));
+    }
+    spot.needsUpdate = true;
+  }
 }

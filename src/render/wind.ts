@@ -12,6 +12,9 @@ export function setWind(time: number, strength: number, x: number, y: number, z:
   WIND.uWalker.value.set(x, y, z);
 }
 
+/** GLSL: 0 at a card's foot, 1 at its tip. Just under `rows`, or `fract` would turn the top edge (uv.y = 1) into a foot. */
+export const tipOf = (rows: number): string => `fract(uv.y * ${(rows * 0.9999).toFixed(4)})`;
+
 /**
  * `rows`: rows of the card atlas (a card's foot stands still, its tip moves the full way). `reach`: metres the
  * tip moves; `bends`: gives way to the hero.
@@ -28,7 +31,7 @@ export function sway(mat: LitMaterial, rows: number, reach: number, bends: boole
       at = instanceMatrix * at;
     #endif
     vec3 wp = (modelMatrix * at).xyz;
-    float tip = fract(uv.y * ${rows.toFixed(1)});
+    float tip = ${tipOf(rows)};
     // A gust front runs over the map; inside it every plant trembles at its own beat.
     float gust = 0.45 + 0.55 * sin(uWind.x * 0.9 - wp.x * 0.13 - wp.z * 0.07);
     float beat = sin(uWind.x * 2.7 + wp.x * 1.9 + wp.z * 1.3) * 0.6 + sin(uWind.x * 5.3 + wp.x * 4.1 - wp.z * 3.7) * 0.25;
