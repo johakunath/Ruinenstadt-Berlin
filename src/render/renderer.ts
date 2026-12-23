@@ -261,7 +261,7 @@ export class GameRenderer {
         o.radius = v.size * 1.3;
       }
       return n;
-    }, (out) => this.content.lootSpheres(out), this.sky.air && world.pool ? { ...this.sky.air, sun: world.moon, lights: world.pool } : undefined);
+    }, (out) => this.content.lootSpheres(out), this.sky.air && world.pool ? { air: this.sky.air, source: { sun: world.moon, lights: world.pool }, shafts: (zs ?? [this.sky]).some((s) => (s.air?.shafts ?? 0) > 0) } : undefined);
     this.resize();
   }
 
@@ -312,7 +312,7 @@ export class GameRenderer {
       this.world.moon.intensity = s.sun.intensity;
     }
     this.world.setLamps?.(s.lamps);
-    this.post.grade({ ...this.opts.look, ...s.look });
+    this.post.grade({ ...this.opts.look, ...s.look }, s.air);
   }
 
   /** Akkusparen: at most 1× pixel ratio (main.ts also caps the frame rate). */
@@ -625,7 +625,7 @@ export class GameRenderer {
     this.debug?.update(sim, alpha);
 
     this.renderer.info.reset();
-    this.post.render(dt, shadows, this.time, groundY(sim.player.x, sim.player.z));
+    this.post.render(dt, shadows, this.time, groundY(sim.player.x, sim.player.z), 1 - 0.9 * (reveal?.weight ?? 0));
     this.perf.calls = this.renderer.info.render.calls;
     this.perf.triangles = this.renderer.info.render.triangles;
     // CPU only: WebGL work runs on after this returns (GPU-bound frames show as late frames, not here).

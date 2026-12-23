@@ -136,7 +136,7 @@ export class Post {
     heroBounds?: (out: Sphere) => Sphere,
     enemyBounds?: (out: Sphere[]) => number,
     lootBounds?: (out: Sphere[]) => number,
-    air?: Air & AirSource,
+    air?: { air: Air; source: AirSource; shafts: boolean },
   ) {
     // Leistung: the beauty target carries depth for the ink pass (both composer buffers get a copy).
     const beautyDepth = profile.inkFromBeauty && look.outline > 0 && profile.msaa === 0;
@@ -175,7 +175,7 @@ export class Post {
     }
     // Needs the pre-pass depth: Leistung draws none, so it keeps the sky's colours without the air.
     if (air && this.gbuffer?.depthTexture) {
-      this.air = new AirPass(this.gbuffer.depthTexture, air, air, camera, profile.id === 'qualitaet');
+      this.air = new AirPass(this.gbuffer.depthTexture, air.air, air.source, camera, air.shafts && profile.id === 'qualitaet');
       this.composer.addPass(this.air);
     }
     this.heroOutline = new HeroOutline(scene, camera, heroBounds, enemyBounds, lootBounds);
@@ -203,12 +203,15 @@ export class Post {
   private readonly gradePass: ShaderPass;
 
   /** M16 sky per zone: grade and bloom strength follow the blended sky (uniforms only, no recompile). */
-  grade(look: Look): void {
+  grade(look: Look, air?: Air): void {
+    if (air) this.air?.set(air);
     const u = this.gradePass.uniforms;
     u.saturation!.value = look.saturation;
     u.contrast!.value = look.contrast;
     u.split!.value = look.split;
     u.exposure!.value = look.exposure;
+    if (look.cool) u.cool!.value = look.cool;
+    if (look.warm) u.warm!.value = look.warm;
     this.bloom.strength = 0.42 * this.profile.bloomStrength * look.bloom;
   }
 
@@ -239,8 +242,8 @@ export class Post {
    * is set right before the beauty pass so the shadow render uses the main camera's layers, never
    * those of the contour or normal/depth passes (three filters casters by the rendering camera).
    */
-  render(dt: number, shadows: boolean, time = 0, groundY = 0): void {
-    this.air?.update(time, groundY);
+  render(dt: number, shadows: boolean, time = 0, groundY = 0, thin = 1): void {
+    this.air?.update(time, groundY, thin);
     this.heroOutline.prepare(this.renderer);
     if (this.gbuffer) {
       // Normal and depth of solid geometry only: no cards, glows or effects (FX layer).

@@ -15,6 +15,23 @@ export interface Air {
   shafts: number;
 }
 
+/** Clear air: what a sky without `air` blends to on a map where another zone has some. */
+const CLEAR: Air = { mist: { color: 0x000000, density: 0, height: 1, banks: 0 }, lamps: 0, shafts: 0 };
+
+/** Air between `a` (k 0) and `b` (k 1) for the zone skies; undefined only when neither has any. */
+export function mixAir(a: Air | undefined, b: Air | undefined, k: number): Air | undefined {
+  if (!a && !b) return undefined;
+  const x = a ?? { ...CLEAR, mist: { ...CLEAR.mist, color: b!.mist.color, height: b!.mist.height } };
+  const y = b ?? { ...CLEAR, mist: { ...CLEAR.mist, color: a!.mist.color, height: a!.mist.height } };
+  const m = (p: number, q: number): number => p + (q - p) * k;
+  const color = new Color(x.mist.color).lerp(new Color(y.mist.color), k).getHex();
+  return {
+    mist: { color, density: m(x.mist.density, y.mist.density), height: m(x.mist.height, y.mist.height), banks: m(x.mist.banks, y.mist.banks) },
+    lamps: m(x.lamps, y.lamps),
+    shafts: m(x.shafts, y.shafts),
+  };
+}
+
 export interface AirSource {
   sun: DirectionalLight;
   lights: readonly PointLight[];
@@ -88,7 +105,8 @@ const FRAG = (lights: number, shafts: boolean): string => /* glsl */ `
       vec3 w = eye + dir * t;
       vec4 sc = shadowMatrix * vec4(w, 1.0);
       float above = max(w.y - groundY, 0.0);
-      lit += texture(tShadow, sc.xyz - vec3(0.0, 0.0, 0.002)) * (1.0 - above / ${TOP.toFixed(1)});
+      vec2 e = step(abs(sc.xy - 0.5), vec2(0.5));
+      lit += mix(1.0, texture(tShadow, sc.xyz - vec3(0.0, 0.0, 0.002)), e.x * e.y) * max(1.0 - above / ${TOP.toFixed(1)}, 0.0);
       t += stepLen;
     }
     glow += shaftColor * lit * stepLen * (0.75 + 0.5 * banks(q * 0.7));` : ''}
@@ -98,9 +116,9 @@ const FRAG = (lights: number, shafts: boolean): string => /* glsl */ `
 export class AirPass extends ShaderPass {
   private readonly viewProj = new Matrix4();
 
-  constructor(depth: Texture, private readonly air: Air, private readonly source: AirSource, private readonly camera: PerspectiveCamera, qualitaet: boolean) {
+  /** `shafts`: compile the march in (Qualität, on maps where some sky has shafts). */
+  constructor(depth: Texture, private air: Air, private readonly source: AirSource, private readonly camera: PerspectiveCamera, shafts: boolean) {
     const n = Math.max(1, source.lights.length);
-    const shafts = qualitaet && air.shafts > 0;
     super({
       name: 'AirShader',
       uniforms: {
@@ -122,9 +140,17 @@ export class AirPass extends ShaderPass {
     this.uniforms.tDepth!.value = depth;
   }
 
-  /** Before the composer runs: camera, lamps and the sun of this frame. `groundY` = ground height under the hero. */
-  update(time: number, groundY: number): void {
-    const u = this.uniforms, cam = this.camera;
+  /** Another sky's air (zone blend); uniforms only. */
+  set(air: Air): void {
+    this.air = air;
+    const u = this.uniforms;
+    (u.mistColor!.value as Color).setHex(air.mist.color);
+  }
+
+  /** Before the composer runs: camera, lamps and the sun of this frame. `groundY` = ground height under the hero, `thin` (1 to 0) thins the air (landmark swing). */
+  update(time: number, groundY: number, thin: number): void {
+    const u = this.uniforms, cam = this.camera, a = this.air;
+    u.mist!.value.set(a.mist.density * thin, a.mist.height, a.mist.banks);
     cam.updateMatrixWorld();
     u.invViewProj!.value.copy(this.viewProj.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)).invert();
     u.eye!.value.setFromMatrixPosition(cam.matrixWorld);
@@ -133,7 +159,7 @@ export class AirPass extends ShaderPass {
     this.source.lights.forEach((l, i) => {
       l.getWorldPosition(tmp);
       u.lampPos!.value[i].set(tmp.x, tmp.y, tmp.z, Math.max(1, l.distance * 0.55));
-      const k = l.intensity * this.air.lamps;
+      const k = l.intensity * a.lamps * thin;
       u.lampColor!.value[i].set(l.color.r * k, l.color.g * k, l.color.b * k);
     });
     if (!u.tShadow) return;
@@ -143,7 +169,7 @@ export class AirPass extends ShaderPass {
     if (!map?.depthTexture) return;
     u.tShadow.value = map.depthTexture;
     u.shadowMatrix!.value = sun.shadow.matrix;
-    const k = sun.intensity * this.air.shafts;
+    const k = sun.intensity * a.shafts * thin;
     u.shaftColor!.value.set(sun.color.r * k, sun.color.g * k, sun.color.b * k);
   }
 }
