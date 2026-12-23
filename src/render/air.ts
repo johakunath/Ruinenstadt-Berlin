@@ -89,7 +89,7 @@ const FRAG = (lights: number, shafts: boolean): string => /* glsl */ `
     for (int i = 0; i < ${lights}; i++) {
       vec3 o = eye - lampPos[i].xyz;
       float b = dot(dir, o);
-      float d2 = max(dot(o, o) - b * b, 0.02);
+      float d2 = max(dot(o, o) - b * b, 0.02) + 0.14;
       float s = inversesqrt(d2);
       float l = s * (atan((len + b) * s) - atan(b * s));
       float reach = clamp(1.0 - d2 / (lampPos[i].w * lampPos[i].w), 0.0, 1.0);

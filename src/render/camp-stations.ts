@@ -9,6 +9,7 @@
 // animated glow sprites (forge, mast lamp, stove, screens).
 // Cost per station: about 6 to 9 merged materials, one decal atlas (name boards, neon, screens,
 // banner, map) shared by all, one glow mesh, at most two sprites; the keeper is one skinned person.
+import { sandbagGeo } from './sandbag';
 import {
   AdditiveBlending, BoxGeometry, CircleGeometry, ConeGeometry, CylinderGeometry, DodecahedronGeometry, Euler, Group, Matrix4, Mesh, MeshBasicMaterial,
   PlaneGeometry, RingGeometry, SphereGeometry, Sprite, SpriteMaterial, TorusGeometry, type BufferGeometry, type Material, type Object3D, type Texture,
@@ -179,7 +180,7 @@ function barrel(k: Kit, x: number, z: number, c: RGB = C.carRust, y = 0): void {
 
 function sandbag(k: Kit, x: number, y: number, z: number, ry: number): void {
   const g = k.rng.range(0.8, 1.08);
-  k.ball(k.m.burlap, x, y + 0.12, z, 0.62, 0.26, 0.38, [g, g * 0.97, g * 0.9], ry + k.rng.range(-0.12, 0.12));
+  k.b.geo(k.m.burlap, sandbagGeo(), k.M(x, y, z, ry + k.rng.range(-0.12, 0.12)), [g, g * 0.97, g * 0.9]);
 }
 
 /** A wall of sandbags from (x0, z0) to (x1, z1), `rows` high, staggered. */

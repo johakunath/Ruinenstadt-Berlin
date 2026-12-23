@@ -8,6 +8,7 @@ import { type LitMaterial, Materials } from '../materials';
 import { loadGroundTexture } from '../ground-textures';
 import { paintGrass, paintLeafLitter, type PaintOptions, paintPaving } from '../paint';
 import type { RGB } from '../map-world';
+import { GrassField } from './grass';
 import type { MapMats } from './mats';
 
 export const CHUNK = 32;
@@ -111,9 +112,11 @@ export function surfaceAt(m: MapDef, x: number, z: number): number {
   return f(x, z);
 }
 
-export function buildGround(m: MapDef, mats: MapMats, group: Group): void {
+/** Builds the ground and water meshes; returns where the grass grows (`grass.ts`). */
+export function buildGround(m: MapDef, mats: MapMats, group: Group): GrassField {
   const step = GROUND_STEP;
   const B = m.bounds;
+  const grass = new GrassField(B.minX, B.minZ, B.maxX, B.maxZ, step);
   // Under bridges the bed runs on, so decks span the water on their piers (M11d: no ground sheet beside the deck).
   // M15 bridge terraces (Warschauer Brücke) keep the ground below their deck; `xhain-world.ts` draws the deck.
   const underDeck = (x: number, z: number): boolean => m.terraces.some((t) => t.bridge && (inPoly(t.poly, x, z) || onStair(t, x, z) !== null));
@@ -146,7 +149,10 @@ export function buildGround(m: MapDef, mats: MapMats, group: Group): void {
           // M19 tunnel: ground outside the tubes is rock in the dark (the walls hide most of it).
           const rock = (m.tunnel && !inTunnel(m, x, z, -1.5)) || (m.camp && !onCampFloor(m.camp, x, z) && !onCampFloor(m.camp, x + 1.5, z) && !onCampFloor(m.camp, x - 1.5, z) && !onCampFloor(m.camp, x, z + 1.5) && !onCampFloor(m.camp, x, z - 1.5)) ? 0.06 : 1;
           col.push(t[0] * noise * shore * rock, t[1] * noise * shore * rock, t[2] * noise * shore * rock);
-          splat.push(...groundSplat(m, x, z, nearWater && !isQuay(m, x, z)));
+          const sp = groundSplat(m, x, z, nearWater && !isQuay(m, x, z));
+          splat.push(...sp);
+          // Bare earth and leaves thin it out; the drowned bed has none.
+          grass.set(x, z, y < -0.3 || rock < 1 ? 0 : sp[0] - 0.6 * sp[1] - 0.8 * sp[3]);
         }
       }
       const idx: number[] = [];
@@ -179,4 +185,5 @@ export function buildGround(m: MapDef, mats: MapMats, group: Group): void {
   water.position.set((B.minX + B.maxX) / 2, WATER_Y, (B.minZ + B.maxZ) / 2);
   water.receiveShadow = true;
   group.add(water);
+  return grass;
 }

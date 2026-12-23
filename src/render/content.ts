@@ -2,7 +2,7 @@
 // the cache, the supply drop and the radio zone. Built in code; glows are unlit sprites (no lights).
 import {
   AdditiveBlending, BoxGeometry, CanvasTexture, CircleGeometry, ConeGeometry, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial,
-  OctahedronGeometry, RingGeometry, SRGBColorSpace, Sprite, SpriteMaterial, Vector3, type BufferGeometry, type Object3D, type Sphere,
+  OctahedronGeometry, RingGeometry, ShaderMaterial, SRGBColorSpace, Sprite, SpriteMaterial, Vector3, type BufferGeometry, type Object3D, type Sphere,
 } from 'three';
 import type { RunContent } from '../sim/runcontent';
 import type { Sim } from '../sim/types';
@@ -97,6 +97,19 @@ function fundParts(): NonNullable<typeof FUND_PARTS> {
   return FUND_PARTS;
 }
 
+/** Light shaft round a shrine: bright at the foot, gone at 5 m, with slow streaks that climb. Shared by all shrines. */
+const shaftGeo = new CylinderGeometry(1.25, 1.42, 5, 32, 1, true).translate(0, 2.5, 0);
+const shaftMat = new ShaderMaterial({
+  uniforms: { time: { value: 0 } },
+  vertexShader: `varying vec2 vUv; varying float vRim;
+    void main() { vUv = uv; vec4 p = modelViewMatrix * vec4(position, 1.0); vec3 n = normalize(normalMatrix * vec3(normal.x, 0.0, normal.z));
+      vRim = abs(dot(n, normalize(p.xyz))); gl_Position = projectionMatrix * p; }`,
+  fragmentShader: `uniform float time; varying vec2 vUv; varying float vRim;
+    void main() { float s = 0.55 + 0.45 * sin(vUv.x * 75.4 + 1.5 * sin(vUv.y * 6.0 - time)) * sin(vUv.x * 31.4 - time * 0.4);
+      float up = pow(1.0 - vUv.y, 2.2); gl_FragColor = vec4(vec3(0.24, 0.6, 1.0) * s * up * vRim * 0.75, 1.0); }`,
+  blending: AdditiveBlending, transparent: true, depthWrite: false, side: DoubleSide, fog: false,
+});
+
 export class ContentView {
   readonly group = new Group();
   private readonly hidden: Array<{ root: Group; shard: Mesh; glow: Sprite }> = [];
@@ -106,7 +119,7 @@ export class ContentView {
   private readonly cacheParts: Mesh[] = [];
   private heroX = 0;
   private heroZ = 0;
-  private readonly shrines: Array<{ root: Group; glow: Sprite; halo: Mesh }> = [];
+  private readonly shrines: Array<{ root: Group; glow: Sprite; halo: Mesh; gem: Mesh; shaft: Mesh }> = [];
   private readonly cache = new Group();
   private readonly crate = new Group();
   private readonly beam: Mesh;
@@ -228,15 +241,23 @@ export class ContentView {
       const dome = new Mesh(new ConeGeometry(0.56, 0.42, 20), cap);
       dome.position.y = 2.97;
       for (const m of [col, foot, top, dome]) m.castShadow = true;
-      const glow = glowSprite('rgba(125,211,255,1)', 'rgba(60,150,255,0)', 2.8);
-      glow.position.y = 3.3;
+      const glow = glowSprite('rgba(125,211,255,0.8)', 'rgba(60,150,255,0)', 1.7);
+      glow.position.y = 3.62;
       const halo = flat(new RingGeometry(0.85, 1, 40), 0x7dd3ff, 0.5);
       halo.position.y = 0.06;
       halo.scale.setScalar(1.5);
-      root.add(col, foot, top, dome, glow, halo);
+      // A cut crystal hovers over the dome in a shaft of light that thins out upwards.
+      const gem = new Mesh(new OctahedronGeometry(0.2), new MeshBasicMaterial({ color: 0xbfeaff, fog: false }));
+      gem.scale.y = 1.6;
+      gem.position.y = 3.62;
+      const shaft = new Mesh(shaftGeo, shaftMat);
+      shaft.position.y = 0.05;
+      shaft.renderOrder = 4;
+      for (const m of [gem, shaft]) m.layers.set(FX_LAYER);
+      root.add(col, foot, top, dome, glow, halo, gem, shaft);
       root.position.set(h.x, groundY(h.x, h.z), h.z);
       this.group.add(root);
-      this.shrines.push({ root, glow, halo });
+      this.shrines.push({ root, glow, halo, gem, shaft });
     }
   }
 
@@ -333,10 +354,13 @@ export class ContentView {
       h.glow.position.y = h.body.position.y;
       (h.glow.material as SpriteMaterial).opacity = k * (0.6 + 0.25 * Math.sin(this.time * 4 + i));
     });
+    shaftMat.uniforms.time!.value = this.time % 1000;
     this.shrines.forEach((h, i) => {
       const used = c.shrines[i]!.used;
-      h.glow.visible = h.halo.visible = !used;
+      h.glow.visible = h.halo.visible = h.gem.visible = h.shaft.visible = !used;
       if (used) return;
+      h.gem.rotation.y = this.time * 1.3;
+      h.gem.position.y = h.glow.position.y = 3.62 + 0.09 * Math.sin(this.time * 1.9 + i);
       (h.glow.material as SpriteMaterial).opacity = 0.75 + 0.25 * Math.sin(this.time * 3 + i);
       h.halo.scale.setScalar(1.45 + 0.12 * Math.sin(this.time * 2.4 + i));
     });

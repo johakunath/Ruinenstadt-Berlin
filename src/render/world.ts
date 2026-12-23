@@ -1,5 +1,7 @@
 // Builds the Köpenick courtyard from `src/data/courtyard.ts`: facades, Späti, props, lights.
 // Everything is code-built geometry with painted textures (plan-3d.md › Style: closing the gap).
+import { bagStack, sandbagGeo } from './sandbag';
+import { sway } from './wind';
 import {
   BoxGeometry, BufferAttribute, CircleGeometry, Euler, Color, ConeGeometry, CylinderGeometry, DirectionalLight, DodecahedronGeometry, DoubleSide, OctahedronGeometry,
   Group, HemisphereLight, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, PointLight, Quaternion, SphereGeometry, Vector3,
@@ -226,6 +228,10 @@ export function makeMats(m: Materials, district?: 'alex' | 'tunnel' | 'charlotte
   const concrete = paintConcrete(o).map;
   const ivyTex = paintIvy();
   const corr = paintCorrugated(o);
+  const ivy = m.surface({ map: ivyTex, alphaTest: 0.5, doubleSided: true, roughness: 0.8, vertexColors: true });
+  const fern = m.surface({ map: paintFern(), alphaTest: 0.5, doubleSided: true, roughness: 0.8, vertexColors: true });
+  sway(ivy, 1, 0.025, false);
+  sway(fern, 1, 0.09, true);
   const mats: Mats = {
     profile: m.profile,
     plaster,
@@ -250,8 +256,8 @@ export function makeMats(m: Materials, district?: 'alex' | 'tunnel' | 'charlotte
     rubber: m.surface({ color: 0x1a1816, roughness: 0.95 }),
     lampGlass: m.surface({ color: 0x40280f, emissive: 0xffb057, emissiveIntensity: 2.6, roughness: 0.4 }),
     coals: m.surface({ color: 0x2a0d05, emissive: 0xff6a1a, emissiveIntensity: 2.5, roughness: 1 }),
-    ivy: m.surface({ map: ivyTex, alphaTest: 0.5, doubleSided: true, roughness: 0.8, vertexColors: true }),
-    fern: m.surface({ map: paintFern(), alphaTest: 0.5, doubleSided: true, roughness: 0.8, vertexColors: true }),
+    ivy,
+    fern,
     market: m.surface({ map: paintMarket(o).map, roughness: 0.8, vertexColors: true }),
     stallTarp: m.surface({ map: paintStallTarp(o).map, alphaTest: 0.5, doubleSided: true, roughness: 0.9, vertexColors: true }),
     dark: new MeshBasicMaterial({ color: 0x06090a }),
@@ -905,15 +911,8 @@ export function buildProp(b: Builder, p: Prop, rng: Rng): void {
       break;
     }
     case 'sandbags': {
-      const bag = new SphereGeometry(0.5, 10, 7);
-      const rows: Array<[number, number]> = [[4, 0.14], [3, 0.4], [2, 0.66]];
-      for (const [count, y] of rows) {
-        for (let i = 0; i < count; i++) {
-          const x = (i - (count - 1) / 2) * 0.52 + rng.range(-0.04, 0.04);
-          const g = rng.range(0.75, 1.05);
-          b.geo(m.burlap, bag, at(p, x, y, rng.range(-0.06, 0.06), 0, rng.range(-0.25, 0.25)).multiply(tmpScale.makeScale(0.56, 0.3, 0.78)), [g, g, g]);
-        }
-      }
+      const base = at(p);
+      for (const { m: local, shade: g } of bagStack(2.05, 3, Math.round(p.x * 31 + p.z * 17) >>> 0)) b.geo(m.burlap, sandbagGeo(), base.clone().multiply(local), [g, g, g]);
       b.shadowBox(at(p, 0, 0.35, 0), 2.0, 0.7, 0.8);
       break;
     }

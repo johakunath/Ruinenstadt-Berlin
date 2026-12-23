@@ -92,10 +92,11 @@ const HEDGED: Partial<Record<Prop['kind'], number>> = { fence: 0.3, picket: 0.3,
 /**
  * Bushes, flower patches and reeds (render only, walk-through): on grass, forest and jungle by
  * `GREENERY`, along building walls, fences and ruins, reeds on natural banks. Deterministic per map
- * seed; never on streets, sidewalks, water, bridges, stairs, landmarks, buildings or props.
+ * seed; never on streets, sidewalks, water, bridges, stairs, landmarks, buildings or props. Returns that test
+ * for the grass (`grass.ts`).
  */
-export function buildGreenery(m: MapDef, lots: Lot[], props: Prop[], chunkOf: (x: number, z: number) => ChunkBuilder): void {
-  if (m.tunnel || m.camp || m.decks) return;
+export function buildGreenery(m: MapDef, lots: Lot[], props: Prop[], chunkOf: (x: number, z: number) => ChunkBuilder): ((x: number, z: number, pad: number) => boolean) | null {
+  if (m.tunnel || m.camp || m.decks) return null;
   const rng = new Rng(m.seed + 137);
   // Blockers in an 8 m hash: rotated boxes (half extents) around buildings and props.
   type Box = { x: number; z: number; rot: number; hx: number; hz: number };
@@ -204,4 +205,5 @@ export function buildGreenery(m: MapDef, lots: Lot[], props: Prop[], chunkOf: (x
       }
     }
   }
+  return free;
 }

@@ -45,6 +45,7 @@ import { Builder, buildProp, FX_LAYER, type LightShape, setPropEra, UNIT_BOX, ty
 import { buildGround, CHUNK, surfaceAt } from './map/ground';
 import { emissive, makeMapMats, type MapMats } from './map/mats';
 import { buildBoats, buildBridges, buildQuays } from './map/water';
+import { buildGrass } from './map/grass';
 import { buildGreenery, buildScatter } from './map/greenery';
 import { buildStreets } from './map/streets';
 import { buildTerraces } from './map/terraces';
@@ -327,12 +328,13 @@ export function buildMapWorld(materials: Materials, m: MapDef, lots: Lot[], prop
   };
 
   // M17: the tower decks draw their own floors; below them is the sky (step 2: the city image).
-  if (!m.decks) buildGround(m, mats, group);
+  const grass = m.decks ? null : buildGround(m, mats, group);
   buildStreets(m, mats, chunkOf);
   buildQuays(m, mats, chunkOf);
   buildBoats(m, mats, chunkOf);
   if (!m.decks) buildScatter(m, lots, mats, chunkOf);
-  buildGreenery(m, lots, props, chunkOf);
+  const growsAt = buildGreenery(m, lots, props, chunkOf);
+  if (grass && growsAt) buildGrass(m, grass, growsAt, materials.profile, group);
   const boats: Array<{ lane: FerryLane; group: Group }> = [];
   buildBridges(m, chunkOf, boats);
   for (const bt of boats) group.add(bt.group);
