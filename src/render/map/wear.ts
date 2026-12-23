@@ -126,11 +126,32 @@ export function bankDistance(w: number, h: number, water: (i: number, j: number)
   return d;
 }
 
+/**
+ * Samples `at` on a grid, but asks every point only near a border: a block of `n` × `n` whose corners and centre
+ * agree is filled. Water narrower than about `n` cells could slip through, so `n` stays below the smallest stream.
+ */
+export function coarseGrid(w: number, h: number, n: number, at: (i: number, j: number) => boolean): Uint8Array {
+  const out = new Uint8Array(w * h), seen = new Map<number, boolean>();
+  const ask = (i: number, j: number): boolean => {
+    const k = j * w + i;
+    let v = seen.get(k);
+    if (v === undefined) seen.set(k, (v = at(i, j)));
+    return v;
+  };
+  for (let y = 0; y < h; y += n) for (let x = 0; x < w; x += n) {
+    const x1 = Math.min(w - 1, x + n), y1 = Math.min(h - 1, y + n), v = ask(x, y);
+    const same = ask(x1, y) === v && ask(x, y1) === v && ask(x1, y1) === v && ask((x + x1) >> 1, (y + y1) >> 1) === v;
+    for (let j = y; j < Math.min(h, y + n); j++) for (let i = x; i < Math.min(w, x + n); i++) out[j * w + i] = +(same ? v : ask(i, j));
+  }
+  return out;
+}
+
 const BANK_MAX = 12;
 function bankTexture(m: MapDef): Texture {
   const B = m.bounds, cell = 0.75;
   const w = Math.ceil((B.maxX - B.minX) / cell), h = Math.ceil((B.maxZ - B.minZ) / cell);
-  const d = bankDistance(w, h, (i, j) => isWater(m, B.minX + ((i + 0.5) / w) * (B.maxX - B.minX), B.minZ + ((j + 0.5) / h) * (B.maxZ - B.minZ)), cell, BANK_MAX);
+  const wet = coarseGrid(w, h, 4, (i, j) => isWater(m, B.minX + ((i + 0.5) / w) * (B.maxX - B.minX), B.minZ + ((j + 0.5) / h) * (B.maxZ - B.minZ)));
+  const d = bankDistance(w, h, (i, j) => wet[j * w + i] === 1, cell, BANK_MAX);
   const t = new DataTexture(Uint8Array.from(d, (v) => (v / BANK_MAX) * 255), w, h, RedFormat);
   t.magFilter = t.minFilter = LinearFilter;
   t.unpackAlignment = 1;
@@ -229,7 +250,7 @@ function groundWear(paved: string, tar: boolean): string {
     // A thin mirror over the dark, wet ground: shallow at the rim, deeper inside, broken by slow wind patches.
     float deep = smoothstep(uDry, uDry + 0.07, lvl);
     float wind = texture2D(uField, wp / 9.0 + uWearTime * vec2(0.004, 0.002)).b;
-    vec3 pool = diffuseColor.rgb * mix(0.75, 0.3, deep) + vec3(0.15, 0.165, 0.18) * mix(0.35, 0.6 + 1.0 * wind, deep);
+    vec3 pool = diffuseColor.rgb * mix(0.75, 0.3, deep) + vec3(0.18, 0.195, 0.21) * mix(0.4, 0.8 + 0.5 * wind, deep);
     diffuseColor.rgb = mix(diffuseColor.rgb, pool, wPud);
   }`;
 }

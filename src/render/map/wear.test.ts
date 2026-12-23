@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bankDistance, equalNoise } from './wear';
+import { bankDistance, coarseGrid, equalNoise } from './wear';
 
 describe('wet ground fields (K1 step 2)', () => {
   it('equalNoise: a threshold is a share of the ground, and it tiles', () => {
@@ -9,6 +9,16 @@ describe('wet ground fields (K1 step 2)', () => {
     let seam = 0, inside = 0;
     for (let y = 0; y < n; y++) { seam += Math.abs(f[y * n]! - f[y * n + n - 1]!); inside += Math.abs(f[y * n + 20]! - f[y * n + 21]!); }
     expect(seam).toBeLessThan(inside * 2.5);
+  });
+
+  it('coarseGrid: the same picture as asking every point, with far fewer questions', () => {
+    let asked = 0;
+    const river = (i: number, j: number): boolean => { asked++; return Math.abs(j - 40 - 12 * Math.sin(i / 14)) < 7; };
+    const got = coarseGrid(120, 90, 4, river), calls = asked;
+    let wrong = 0;
+    for (let j = 0; j < 90; j++) for (let i = 0; i < 120; i++) if (got[j * 120 + i] !== +river(i, j)) wrong++;
+    expect(wrong / got.length).toBeLessThan(0.003);
+    expect(calls).toBeLessThan(got.length * 0.5);
   });
 
   it('bankDistance: 0 on land, metres to the bank on water, capped', () => {

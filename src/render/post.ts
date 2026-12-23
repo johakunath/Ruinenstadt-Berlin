@@ -1,5 +1,5 @@
 // Post-processing chain. Profile and look decide which passes exist:
-//   beauty → [GTAO] → ink → [air] → hidden hero contour → bloom → grade → output → [FXAA]
+//   beauty → [mirror] → [GTAO] → ink → [air] → hidden hero contour → bloom → grade → output → [FXAA]
 // GTAO and the ink outline share one normal/depth pre-pass.
 import {
   DataTexture, DepthTexture, HalfFloatType, MeshNormalMaterial, NearestFilter, NoBlending, Vector2, WebGLRenderTarget,
