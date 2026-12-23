@@ -67,6 +67,8 @@ export interface BreakableView {
 }
 
 export interface World {
+  /** Shared values of the worn ground and water shaders (`map/wear.ts`); undefined on maps without them. */
+  wear?: import('./map/wear').WearUniforms;
   group: Group;
   moon: DirectionalLight;
   lights: FlickerLight[];

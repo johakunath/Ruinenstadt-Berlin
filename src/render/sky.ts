@@ -25,6 +25,8 @@ export interface Sky {
   wet?: Wet;
   /** Fog, lamp halos and light shafts drawn in the air (`air.ts`); left out: none. */
   air?: Air;
+  /** Puddles on paved ground, 0 (dry) to 1 (`map/wear.ts`; default 0.4). */
+  puddles?: number;
 }
 
 /** Rain-wet neon night (Mitte, `docs/tasks/m15-mitte.md` step 3). */
@@ -64,6 +66,7 @@ export const NIGHT_SKY: Sky = {
  */
 export const KOEPENICK_SKY: Sky = {
   id: 'koepenick',
+  puddles: 0.75,
   background: 0x22355c,
   fog: 0x283d6a,
   fogDensity: 0.012,
@@ -81,6 +84,7 @@ export const KOEPENICK_SKY: Sky = {
  */
 export const XHAIN_SKY: Sky = {
   id: 'xhain',
+  puddles: 0.6,
   background: 0x070d12,
   fog: 0x0a1319,
   fogDensity: 0.016,
@@ -89,13 +93,14 @@ export const XHAIN_SKY: Sky = {
   sun: { color: 0xbcd6ff, intensity: 2.2, from: [-20, 18, 6] },
   lamps: 0.95,
   look: { exposure: 1.0, saturation: 1.1, split: 0.5, contrast: 1.14, bloom: 0.85, cool: [0.84, 1.0, 1.12], warm: [1.12, 1.0, 0.84] },
-  air: { mist: { color: 0x3c5468, density: 0.015, height: 1.0, banks: 1 }, lamps: 0.0011, shafts: 0.0018 },
+  air: { mist: { color: 0x5a7a92, density: 0.034, height: 1.2, banks: 1 }, lamps: 0.0011, shafts: 0.0022 },
 };
 
 /** U-Bahn and S-Bahn tunnels (M19, M20): the night's values, dust glowing round the lamps, a thin haze on the ballast. */
 export const TUNNEL_SKY: Sky = {
   ...NIGHT_SKY,
   id: 'tunnel',
+  puddles: 0.5,
   look: { contrast: 1.1, split: 0.4, cool: [0.82, 1.03, 1.05], warm: [1.12, 1.0, 0.82] },
   air: { mist: { color: 0x2c3a34, density: 0.012, height: 0.7, banks: 0.9 }, lamps: 0.0016, shafts: 0 },
 };
@@ -117,7 +122,7 @@ export const CAMP_SKY: Sky = {
 export const ALEX_SKIES: Record<'a' | 'b' | 'c', Sky> = {
   // A Goldene Stunde: low warm sun, long shadows, amber haze; lamps barely on.
   a: {
-    id: 'alex-a',
+    id: 'alex-a', puddles: 0.3,
     background: 0xd9b48a,
     fog: 0xd9b48a,
     fogDensity: 0.0075,
@@ -161,7 +166,7 @@ export const ALEX_SKIES: Record<'a' | 'b' | 'c', Sky> = {
  * sodium red; neon mostly magenta, amber and cyan with blue and red accents.
  */
 export const MITTE_SKY: Sky = {
-  id: 'mitte',
+  id: 'mitte', puddles: 0.85,
   background: 0x18132c,
   fog: 0x221a35,
   fogDensity: 0.021,
@@ -234,7 +239,7 @@ export const CHARLOTTENBURG_SKIES: readonly Sky[] = [
  * so lamps run a little stronger than the default night. No zone blend.
  */
 export const WEDDING_SKY: Sky = {
-  id: 'wedding',
+  id: 'wedding', puddles: 0.4,
   background: 0x061b17,
   fog: 0x08201b,
   fogDensity: 0.016,

@@ -32,6 +32,7 @@ import { buildSearchlights } from './searchlights';
 import { buildCharlottenburgLandmark, buildCharlottenburgWorld, CHARLOTTENBURG_KINDS, CHARLOTTENBURG_WEAR } from './charlottenburg-world';
 import { buildKneipe, buildWeddingLandmark, buildWeddingWorld, makeWeddingMats, WEDDING_KINDS } from './wedding-world';
 import { inKneipe } from '../data/kneipe';
+import { makeWearUniforms, setBanks, wear } from './map/wear';
 import { NIGHT_SKY, type Sky, type Wet } from './sky';
 import { isOccluderProp } from './layers';
 import { buildTunnelExtras, buildTunnelView } from './tunnel-view';
@@ -255,6 +256,15 @@ export function buildMapWorld(materials: Materials, m: MapDef, lots: Lot[], prop
   // P47: tiling surfaces opt into the profile's cap (512 px on Leistung); atlases of 2 × 2 tiling cells take twice that.
   const tile = materials.profile.tileEdge;
   if (m.id === 'wedding') swapPaintedMap([mats.linen], new URL('../../assets/textures/wedding/cloth.webp', import.meta.url).href, materials.profile.anisotropy, true, tile);
+  // Worn, wet ground and moving water. The tower decks and the camp keep their own dry floors.
+  const worn = !m.decks && !m.camp ? makeWearUniforms(materials.profile, sky.puddles ?? 0.4, mats.cobbles.map) : undefined;
+  if (worn) {
+    setBanks(worn, m);
+    wear(mats.asphalt, 'tar', worn, materials.profile);
+    wear(mats.cobbles, 'stone', worn, materials.profile);
+    wear(mats.ground, 'splat', worn, materials.profile);
+    wear(mats.water, 'water', worn, materials.profile);
+  }
   // Wet streets mirror the sky environment and the lamps.
   if (wet) for (const k of [mats.ground, mats.asphalt, mats.path, mats.tar, mats.litter]) k.roughness *= wet.gloss;
   let railMats: MapMats | undefined;
@@ -627,7 +637,13 @@ export function buildMapWorld(materials: Materials, m: MapDef, lots: Lot[], prop
     },
     lights: [],
     fires,
+    ...(worn ? { wear: worn } : {}),
     update(time: number): void {
+      if (worn) {
+        worn.uWearTime.value = time;
+        // The painted cobbles are swapped for the file once it is decoded.
+        worn.uStones.value = mats.cobbles.map;
+      }
       mats.water.normalMap?.offset.set(time * 0.012, time * 0.007);
       beams?.update(time, hx, hz);
       for (const slot of pool) {

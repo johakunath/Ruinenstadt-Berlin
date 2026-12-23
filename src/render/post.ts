@@ -15,6 +15,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import type { Look } from './looks';
 import type { Profile } from './profile';
 import { HeroOutline } from './hero-outline';
+import { MirrorPass } from './mirror';
 import { type Air, AirPass, type AirSource } from './air';
 
 const VERT = /* glsl */ `
@@ -126,6 +127,7 @@ export class Post {
   private readonly gtao: GTAOPass | null = null;
   private readonly bloom: UnrealBloomPass;
   private readonly air: AirPass | null = null;
+  private readonly mirror: MirrorPass | null = null;
 
   constructor(
     private readonly renderer: WebGLRenderer,
@@ -137,6 +139,8 @@ export class Post {
     enemyBounds?: (out: Sphere[]) => number,
     lootBounds?: (out: Sphere[]) => number,
     air?: { air: Air; source: AirSource; shafts: boolean },
+    /** The map has puddles or water that mirror (`map/wear.ts`). */
+    mirror = false,
   ) {
     // Leistung: the beauty target carries depth for the ink pass (both composer buffers get a copy).
     const beautyDepth = profile.inkFromBeauty && look.outline > 0 && profile.msaa === 0;
@@ -150,6 +154,10 @@ export class Post {
       ? new WebGLRenderTarget(4, 4, { minFilter: NearestFilter, magFilter: NearestFilter, type: HalfFloatType, depthTexture: new DepthTexture(4, 4) })
       : null;
 
+    if (profile.id === 'qualitaet' && mirror && this.gbuffer?.depthTexture) {
+      this.mirror = new MirrorPass(this.gbuffer.depthTexture, camera);
+      this.composer.addPass(this.mirror);
+    }
     if (profile.gtao && this.gbuffer) {
       this.gtao = new GTAOPass(scene, camera as Camera, 4, 4, { depthTexture: this.gbuffer.depthTexture ?? undefined, normalTexture: this.gbuffer.texture });
       this.gtao.updateGtaoMaterial({ radius: 0.9, distanceExponent: 1.4, thickness: 1.2, scale: 1.25, samples: 12 });
@@ -244,6 +252,7 @@ export class Post {
    */
   render(dt: number, shadows: boolean, time = 0, groundY = 0, thin = 1): void {
     this.air?.update(time, groundY, thin);
+    this.mirror?.update();
     this.heroOutline.prepare(this.renderer);
     if (this.gbuffer) {
       // Normal and depth of solid geometry only: no cards, glows or effects (FX layer).

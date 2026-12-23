@@ -1,6 +1,6 @@
 // Street ribbons with round joints, street profiles and world-space UV helpers.
 
-import { BufferGeometry, type Material, Matrix4, RingGeometry, Vector3 } from 'three';
+import { BufferGeometry, type Material, Matrix4, PlaneGeometry, RingGeometry, Vector3 } from 'three';
 import { isWater, lineDist, type MapDef, onBridge, type Pt, type Street, streetDist } from '../../data/map';
 import { BatchSet } from '../batch';
 import { TRAM_RAILS, TRAM_SECTION, tramOffsetPoint } from '../tram-rails';
@@ -9,6 +9,45 @@ import type { ChunkBuilder, RGB } from '../map-world';
 import type { MapMats } from './mats';
 import { surfaceAt } from './ground';
 import { DECK_TOP } from './water';
+
+/** Width of the dirty strip along a kerb (m) and its tint at the kerb. */
+const GUTTER = 1.1;
+const GUTTER_TINT: RGB = [0.42, 0.44, 0.36];
+const CLEAN: RGB = [1, 1, 1];
+
+/**
+ * Weeds, leaves and rubbish that gather along a kerb: up to one of each per 3 m piece, at a place the position
+ * alone decides (no shared random stream, so nothing else in the map moves). They join batches the chunks have.
+ */
+function kerbLife(m: MapDef, b: ChunkBuilder, mats: MapMats, x: number, z: number, dx: number, dz: number, len: number, side: number): void {
+  const hash = (k: number): number => { const h = Math.sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453; return h - Math.floor(h); };
+  const spot = (t: number, off: number): Vector3 => {
+    const px = x + dx * t - dz * off * side, pz = z + dz * t + dx * off * side;
+    return new Vector3(px, surfaceAt(m, px, pz), pz);
+  };
+  for (let i = 0; i < 2; i++) {
+    if (hash(i) > 0.34) continue;
+    const p = spot(hash(i + 10) * len, hash(i + 20) < 0.6 ? -0.2 : 0.2), s = 0.35 + 0.5 * hash(i + 30), warm = hash(i + 40);
+    for (let c = 0; c < 2; c++) {
+      const mt = new Matrix4().makeRotationY(warm * 6 + (c * Math.PI) / 2).scale(new Vector3(s, s, s)).setPosition(p);
+      b.cards.of(mats.frond).add(WEED, mt, [0.75 + 0.45 * warm, 0.95, 0.5]);
+    }
+  }
+  if (hash(5) < 0.24) {
+    const s = 0.8 + 1.1 * hash(6);
+    const p = spot(hash(7) * len, -0.15 - s * 0.45);
+    p.y += 0.05;
+    b.solid.of(mats.litter).add(hash(8) < 0.65 ? LEAVES : TRASH, new Matrix4().makeRotationY(hash(9) * 6).scale(new Vector3(s, 1, s)).setPosition(p));
+  }
+}
+const WEED = new PlaneGeometry(1.3, 0.85).translate(0, 0.42, 0);
+/** One cell of the litter atlas as a flat decal (see `buildScatter`). */
+function litterCell(cu: number, cv: number): BufferGeometry {
+  const g = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), uv = g.getAttribute('uv');
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (cu + uv.getX(i)) / 2, (cv + uv.getY(i)) / 2);
+  return g;
+}
+const LEAVES = litterCell(1, 1), TRASH = litterCell(0, 0);
 
 /** Street ribbons with round joints; world-space UVs keep the texture seamless. */
 export function buildStreets(m: MapDef, mats: MapMats, chunkOf: (x: number, z: number) => ChunkBuilder): void {
@@ -54,11 +93,16 @@ export function buildStreets(m: MapDef, mats: MapMats, chunkOf: (x: number, z: n
         const flatY = (u: number, w: number): number => { const k = (w + 1) / 2; return (c00.y * (1 - k) + c01.y * k) * (1 - u) + (c10.y * (1 - k) + c11.y * k) * u; };
         const bent = ([[0.5, 0], [0.5, -1], [0.5, 1], [0, 0], [1, 0], [0.25, -0.5], [0.75, 0.5]] as const).some(([u, w]) => Math.abs(at(u, w).y - flatY(u, w)) > 0.015);
         const nu = bent ? Math.max(1, Math.ceil((t1 - t0) / 1)) : 1;
-        const nw = bent ? Math.max(1, Math.ceil(s.width / 1)) : 1;
-        for (let iu = 0; iu < nu; iu++) for (let iw = 0; iw < nw; iw++) {
-          const u0 = iu / nu, u1 = (iu + 1) / nu, w0 = -1 + (2 * iw) / nw, w1 = -1 + (2 * (iw + 1)) / nw;
+        // Across: the carriageway in the middle and a dark, dirty gutter along each kerb.
+        const g = s.kind === 'path' ? 0 : Math.min(0.4, (2 * GUTTER) / s.width);
+        const inner = bent ? Math.max(1, Math.ceil(s.width / 1)) : 1;
+        const cuts = Array.from({ length: inner + 1 }, (_, k) => (-1 + g) + ((2 - 2 * g) * k) / inner);
+        if (g) { cuts.unshift(-1); cuts.push(1); }
+        for (let iu = 0; iu < nu; iu++) for (let iw = 0; iw + 1 < cuts.length; iw++) {
+          const u0 = iu / nu, u1 = (iu + 1) / nu, w0 = cuts[iw]!, w1 = cuts[iw + 1]!;
+          const c0 = w0 === -1 && g ? GUTTER_TINT : CLEAN, c1 = w1 === 1 && g ? GUTTER_TINT : CLEAN;
           // quad() takes counter-clockwise corners seen from above; UVs in world meters.
-          batch.quad([at(u0, w0), at(u0, w1), at(u1, w1), at(u1, w0)], [0, 0, 1, 1]);
+          batch.quad([at(u0, w0), at(u0, w1), at(u1, w1), at(u1, w0)], [0, 0, 1, 1], [c0, c1, c1, c0]);
           fixWorldUv(batch, 4, 4);
         }
         if (s.tram) {
@@ -137,7 +181,7 @@ export function roundEnd(others: MapDef, x: number, z: number, r: number): boole
 }
 
 /** A line beside a street: curb, sidewalk, lane paint, grass track. */
-interface EdgeLine { off: number; pad: number; mat: Material; w: number; h: number; lift: number; tint: RGB; dash?: boolean; onBridges?: boolean }
+interface EdgeLine { kerb?: number; off: number; pad: number; mat: Material; w: number; h: number; lift: number; tint: RGB; dash?: boolean; onBridges?: boolean }
 
 /**
  * Curbs (v2, M11b) and the M11d profile (Johannes, 2026-11-17: `haupt` dashed lane lines beside the tram,
@@ -149,7 +193,7 @@ interface EdgeLine { off: number; pad: number; mat: Material; w: number; h: numb
 function buildEdges(m: MapDef, others: MapDef, s: Street, mats: MapMats, chunkOf: (x: number, z: number) => ChunkBuilder, y: number): void {
   const lines: EdgeLine[] = [];
   const paintTint: RGB = [0.92, 0.9, 0.84];
-  if (s.kind !== 'path') for (const side of [-1, 1]) lines.push({ off: side * (s.width / 2 + 0.12), pad: CURB_PAD, mat: mats.cobbles, w: 0.24, h: 0.16, lift: 0.06, tint: [0.8, 0.8, 0.78] });
+  if (s.kind !== 'path') for (const side of [-1, 1]) lines.push({ kerb: side, off: side * (s.width / 2 + 0.12), pad: CURB_PAD, mat: mats.cobbles, w: 0.24, h: 0.16, lift: 0.06, tint: [0.8, 0.8, 0.78] });
   if (s.profile === 'haupt') for (const side of [-1, 1]) {
     lines.push({ off: side * 3.1, pad: 0, mat: mats.concrete, w: 0.12, h: 0.01, lift: y + 0.006, tint: paintTint, dash: true });
     lines.push({ off: side * (s.width / 2 - 2.2), pad: 0, mat: mats.concrete, w: 0.1, h: 0.01, lift: y + 0.006, tint: paintTint });
@@ -181,6 +225,7 @@ function buildEdges(m: MapDef, others: MapDef, s: Street, mats: MapMats, chunkOf
           const mid = (a + c) / 2;
           if (isWater(m, x0 + dx * mid, z0 + dz * mid)) continue;
           slab(m, b, line.mat, x0 + dx * a, z0 + dz * a, x0 + dx * c, z0 + dz * c, line.w, line.h, line.lift, line.tint);
+          if (line.kerb && c - a > 1.5 && !m.tunnel) kerbLife(m, b, mats, x0 + dx * a, z0 + dz * a, dx, dz, c - a, line.kerb);
         }
       }
     }

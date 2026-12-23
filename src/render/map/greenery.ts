@@ -55,7 +55,8 @@ export function buildScatter(m: MapDef, lots: Lot[], mats: MapMats, chunkOf: (x:
           break;
         }
       }
-      if (!kind) continue;
+      // Puddles are in the ground shader now (`wear.ts`); the roll stays so the rest keeps its place.
+      if (!kind || kind === 'puddle') continue;
       if (lots.some((l) => l.kind !== 'tree' && Math.hypot(px - l.x, pz - l.z) < Math.max(l.w, l.d) / 2 + 0.4)) continue;
       if (m.landmarks.some((l) => Math.abs(px - l.x) < l.hx + 1 && Math.abs(pz - l.z) < l.hz + 1)) continue;
       const y = surfaceAt(m, px, pz);
@@ -67,7 +68,7 @@ export function buildScatter(m: MapDef, lots: Lot[], mats: MapMats, chunkOf: (x:
         }
         continue;
       }
-      const s = kind === 'puddle' ? size * 1.3 : size;
+      const s = size;
       const mt = new Matrix4().makeRotationY(yaw).scale(new Vector3(s, 1, s)).setPosition(px, y + (sd < 0 ? 0.045 : 0.03), pz);
       b.solid.of(mats.litter).add(decal.get(kind)!, mt);
     }

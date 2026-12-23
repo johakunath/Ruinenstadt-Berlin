@@ -261,7 +261,7 @@ export class GameRenderer {
         o.radius = v.size * 1.3;
       }
       return n;
-    }, (out) => this.content.lootSpheres(out), this.sky.air && world.pool ? { air: this.sky.air, source: { sun: world.moon, lights: world.pool }, shafts: (zs ?? [this.sky]).some((s) => (s.air?.shafts ?? 0) > 0) } : undefined);
+    }, (out) => this.content.lootSpheres(out), this.sky.air && world.pool ? { air: this.sky.air, source: { sun: world.moon, lights: world.pool }, shafts: (zs ?? [this.sky]).some((s) => (s.air?.shafts ?? 0) > 0) } : undefined, !!world.wear);
     this.resize();
   }
 
@@ -621,6 +621,7 @@ export class GameRenderer {
     if (this.campView && this.campLayout) this.campView.update(campStates(sim), this.time, campPlaceAt(this.campLayout, px, pz)?.id ?? null, px, pz);
     this.fx.update(sim, alpha, dt, frozen, this.cam.pixelScale(this.height), py + leap, this.hero.thrustTipY());
     this.weather.update(dt, px, pz, this.time);
+    if (this.world.wear) this.world.wear.uRain.value = this.weather.rain;
     this.critters?.update(sim, dt, px, pz);
     this.debug?.update(sim, alpha);
 
