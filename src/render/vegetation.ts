@@ -2,9 +2,10 @@
 // pieces the map uses for scatter and trees (`map-world.ts`). Footprints: `propCollider` in
 // `src/data/courtyard.ts` (only hedges block). Everything is cheap: low-poly foliage blobs merged
 // per material, alpha-tested cards from one painted atlas (`paintPlants`), no per-instance materials.
-import { BufferAttribute, CylinderGeometry, Euler, IcosahedronGeometry, Matrix4, PlaneGeometry, Quaternion, Vector3, type BufferGeometry } from 'three';
+import { sway } from './wind';
+import { BufferAttribute, BufferGeometry, CylinderGeometry, Euler, IcosahedronGeometry, Matrix4, PlaneGeometry, Quaternion, Vector3 } from 'three';
 import type { PlantPropKind, Prop } from '../data/courtyard';
-import type { Rng } from '../sim/math';
+import { Rng } from '../sim/math';
 import type { LitMaterial } from './materials';
 import { paintBark, paintFoliage, paintPlants, PLANT_CELL } from './paint';
 import { swapPaintedMap } from './surface-textures';
@@ -20,6 +21,8 @@ const KINDS: ReadonlySet<string> = new Set<PlantPropKind>(['bush', 'topiary', 'h
 export interface PlantMats {
   /** Alpha cards from the plant atlas (leaves, fronds, big leaves, reeds, flowers). */
   leaf: LitMaterial;
+  /** The same cards on a crown (`leafCoat`): they sway less and light both faces alike. */
+  coat: LitMaterial;
   /** Solid foliage (bush cores, hedges, crowns). */
   foliage: LitMaterial;
   bark: LitMaterial;
@@ -40,14 +43,25 @@ export function plantMats(m: Mats): PlantMats {
   const performance = smallTextures;
   const leaf = m.fern.clone();
   leaf.map = paintPlants();
+  sway(leaf, 2, 0.11, true);
+  const coat = m.fern.clone();
+  coat.map = leaf.map;
+  sway(coat, 2, 0.05, false);
+  const swayed = coat.onBeforeCompile.bind(coat);
+  coat.onBeforeCompile = (shader, renderer) => {
+    swayed(shader, renderer);
+    // The normals are the clump's, not the card's: no flip on the back.
+    shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0;\nvec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;');
+  };
+  coat.customProgramCacheKey = () => 'coat';
   const foliage = m.wood.clone();
   foliage.map = paintFoliage();
   foliage.roughness = 0.9;
   const bark = m.wood.clone();
   bark.map = paintBark();
   bark.roughness = 0.95;
-  matCache.set(m, (p = { leaf, foliage, bark }));
-  swapPaintedMap([leaf], plantCards, anisotropy, false, performance ? 512 : 1024);
+  matCache.set(m, (p = { leaf, coat, foliage, bark }));
+  swapPaintedMap([leaf, coat], plantCards, anisotropy, false, performance ? 512 : 1024);
   swapPaintedMap([foliage], foliageTile, anisotropy, true, performance ? 256 : 512);
   swapPaintedMap([bark], barkTile, anisotropy, true, performance ? 256 : 512);
   return p;
@@ -117,6 +131,46 @@ export function blobGeo(detail: 0 | 1): BufferGeometry {
   return g;
 }
 
+const coatCache = new Map<number, BufferGeometry>();
+/**
+ * A coat of `n` leaf cards round the unit blob: instanced with the same matrix and tint as the clump it covers, it
+ * turns the faceted ball into leaves. Normals point away from the middle (soft light over the whole clump), the
+ * vertex colors darken the underside.
+ */
+export function leafCoat(n: number): BufferGeometry {
+  let g = coatCache.get(n);
+  if (g) return g;
+  const pos: number[] = [], nor: number[] = [], uv: number[] = [], col: number[] = [], index: number[] = [];
+  const rng = new Rng(97), card = cardGeo('leaves', false), cuv = card.getAttribute('uv'), v = new Vector3(), m = new Matrix4();
+  for (let i = 0; i < n; i++) {
+    // Even spread over the sphere without the lowest cap, which the camera never sees.
+    const y = 1 - (i + 0.5) / n * 1.7, d = Math.sqrt(Math.max(0, 1 - y * y)), a = i * 2.399963 + rng.range(-0.2, 0.2), s = rng.range(0.7, 1);
+    m.compose(new Vector3(Math.sin(a) * d * 0.98, y * 0.98, Math.cos(a) * d * 0.98),
+      new Quaternion().setFromEuler(new Euler(-Math.asin(y) + rng.range(-0.75, 0.75), a + rng.range(-0.7, 0.7), rng.range(-3, 3), 'YXZ')), new Vector3(s, s, s));
+    const shade = rng.range(0.82, 1.12);
+    for (let k = 0; k < 4; k++) {
+      v.fromBufferAttribute(card.getAttribute('position'), k).applyMatrix4(m);
+      pos.push(v.x, v.y, v.z);
+      const ao = shade * (0.55 + 0.5 * Math.max(0, Math.min(1, v.y * 0.5 + 0.5)));
+      col.push(ao, ao, ao * 0.95);
+      v.normalize();
+      nor.push(v.x, v.y, v.z);
+      uv.push(cuv.getX(k), cuv.getY(k));
+    }
+    index.push(i * 4, i * 4 + 2, i * 4 + 1, i * 4 + 2, i * 4 + 3, i * 4 + 1);
+  }
+  g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  g.setAttribute('normal', new BufferAttribute(new Float32Array(nor), 3));
+  g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
+  g.setAttribute('color', new BufferAttribute(new Float32Array(col), 3));
+  g.setIndex(index);
+  coatCache.set(n, g);
+  return g;
+}
+/** Leaf cards per crown clump. */
+export const COAT_CARDS: Record<Mats['profile']['id'], number> = { qualitaet: 34, ausgewogen: 18, leistung: 0 };
+
 const q = new Quaternion();
 const e = new Euler(0, 0, 0, 'YXZ');
 const sv = new Vector3();
@@ -182,6 +236,8 @@ export function buildBush(b: Builder, p: Prop, rng: Rng): void {
     const z = i ? rng.range(-0.3, 0.3) * w : 0;
     b.geo(pm.foliage, blobGeo(0), P.clone().multiply(mtx(x, h * 0.42, z, rng.range(0, 6), 0, w * 0.38, h * 0.42, w * 0.34)), tint(c, 0.55));
   }
+  // Same material as the loose cards below, so no extra draw. No random roll: the plants after it stay as they were.
+  if (COAT_CARDS[b.mats.profile.id]) b.cards.of(pm.leaf).add(leafCoat(12), P.clone().multiply(mtx(0, h * 0.45, 0, h * 9, 0, w * 0.44, h * 0.46, w * 0.42)), tint(c, 0.95));
   const n = 6 + rng.int(4);
   const a0 = rng.range(0, Math.PI * 2);
   for (let i = 0; i < n; i++) {
@@ -206,6 +262,7 @@ export function buildTopiary(b: Builder, p: Prop, rng: Rng): void {
   if (form < 0.45) {
     const r = 0.55 * s;
     b.geo(pm.foliage, blobGeo(1), P.clone().multiply(mtx(0, r * 0.95, 0, rng.range(0, 6), rng.range(-0.08, 0.08), r, r * 0.92, r)), c);
+    if (COAT_CARDS[b.mats.profile.id]) b.cards.of(pm.leaf).add(leafCoat(24), P.clone().multiply(mtx(0, r * 0.95, 0, s * 9, 0, r)), c);
     fringe(b, P, 0, r, 0, r * 0.75, 2 + rng.int(2), c, rng);
   } else if (form < 0.8) {
     const w = 0.9 * s;

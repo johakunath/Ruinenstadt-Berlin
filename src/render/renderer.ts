@@ -1,5 +1,7 @@
 // Ties the scene together: world, characters, effects, camera, post-processing.
 // The sim knows nothing about this file; it reads sim state and events and draws them.
+import { setWind } from './wind';
+import { Drift } from './drift';
 import { ALEX_WEATHER, CHARLOTTENBURG_WEATHER, KOEPENICK_WEATHER, MITTE_WEATHER, Weather, WEDDING_WEATHER, XHAIN_WEATHER } from './weather';
 import { HeroPreview, type PreviewState } from './hero-preview';
 import { heroLook } from '../data/hero-look';
@@ -169,6 +171,7 @@ export class GameRenderer {
   private skyZ = 0;
   private readonly fx: Fx;
   private readonly weather: Weather;
+  private readonly drift: Drift | null = null;
   private readonly loot: LootView;
   private readonly content: ContentView;
   private readonly campView: CampStationsView | null;
@@ -233,6 +236,10 @@ export class GameRenderer {
     this.scene.add(this.gearFx.mesh);
     const start = opts.map?.def.start;
     const mistBox = start ? { minX: start.x - 22, maxX: start.x + 22, minZ: start.z - 18, maxZ: start.z + 14 } : COURTYARD.yard;
+    if (def && !def.tunnel && !def.camp && !def.decks) {
+      this.drift = new Drift(opts.profile.id === 'leistung' ? 36 : 72, 0.25);
+      this.scene.add(this.drift.mesh);
+    }
     // M11c: weather per zone (Köpenick only; the tunnel stays dry).
     this.weather = new Weather(this.scene, def, def?.id === 'koepenick' ? KOEPENICK_WEATHER : def?.id === 'xhain' ? XHAIN_WEATHER : def?.id === 'alex' ? ALEX_WEATHER : def?.id === 'mitte' ? MITTE_WEATHER : def?.id === 'charlottenburg' ? CHARLOTTENBURG_WEATHER : def?.id === 'wedding' ? WEDDING_WEATHER : {}, opts.profile.embers / 140, this.sky.fogDensity / NIGHT_SKY.fogDensity, this.sky.wet);
     this.fx = new Fx(world.fires, { embers: opts.profile.embers, statusGlow: opts.profile.statusGlow, blobShadows: !opts.profile.enemyShadows, mistBox });
@@ -621,7 +628,13 @@ export class GameRenderer {
     if (this.campView && this.campLayout) this.campView.update(campStates(sim), this.time, campPlaceAt(this.campLayout, px, pz)?.id ?? null, px, pz);
     this.fx.update(sim, alpha, dt, frozen, this.cam.pixelScale(this.height), py + leap, this.hero.thrustTipY());
     this.weather.update(dt, px, pz, this.time);
-    if (this.world.wear) this.world.wear.uRain.value = this.weather.rain;
+    if (this.world.wear) {
+      this.world.wear.uRain.value = this.weather.rain;
+      this.cam.camera.updateMatrixWorld();
+      this.world.wear.uFill.value.copy(this.heroLight.position).applyMatrix4(this.cam.camera.matrixWorldInverse);
+    }
+    setWind(this.time, 0.75 + 0.6 * this.weather.rain, px, py, pz);
+    this.drift?.update(px, pz);
     this.critters?.update(sim, dt, px, pz);
     this.debug?.update(sim, alpha);
 

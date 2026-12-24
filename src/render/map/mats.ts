@@ -12,6 +12,7 @@ import { swapPaintedMap } from '../surface-textures';
 import { railRoughness } from '../tram-rails';
 import { paintAsphalt, paintClock, paintConcrete, paintDirt, paintFern, paintLettering, paintLitter, type PaintOptions, paintRoofTiles, paintSlate, paintSRoundel, paintTextSign, paintWaterNormal } from '../paint';
 import { makeMats, type Mats } from '../world';
+import { sway } from '../wind';
 import { groundMaterial } from './ground';
 
 export interface MapMats extends Mats, LotGroundMats {
@@ -110,6 +111,7 @@ export function makeMapMats(materials: Materials, district?: 'alex' | 'mitte' | 
     stationName: emissive(materials, paintLettering('BERLIN-KÖPENICK', '#d8cdb0', '#0d6a3a', 0.7, 0.62), 0x40e080, 0.55),
     ratskeller: emissive(materials, paintLettering('RATSKELLER', '#1e2a22', '#d9b25a', 1, 0.3), 0xffc060, 1.1),
   };
+  sway(m.frond, 1, 0.09, true);
   // P47: every tiling surface opts into the profile's cap (512 px on Leistung); see `loadPaintedTexture`.
   const tile = materials.profile.tileEdge;
   loadGroundTexture('dirt', o.anisotropy, tile, texture => {

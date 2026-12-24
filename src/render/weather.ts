@@ -8,6 +8,7 @@ import { areaAt, type MapDef } from '../data/map';
 import { FX_LAYER } from './world';
 import { groundY } from './ground';
 import type { Wet } from './sky';
+import { WIND } from './wind';
 
 export type WeatherKind = 'rain' | 'fog' | 'ash' | 'leaves' | 'clear' | 'confetti' | 'motes' | 'diamond';
 /** Which weather an area has (area ids of `MapDef.areas`); missing ids are clear. */
@@ -79,6 +80,27 @@ function dot(): CanvasTexture | null {
   return new CanvasTexture(c);
 }
 
+/** Leaves and paper bits: each point is a small shape that spins and turns its edge to the eye. */
+function tumbling(mat: PointsMaterial, paper: boolean): void {
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uWind = WIND.uWind;
+    shader.vertexShader = shader.vertexShader
+      .replace('void main() {', 'uniform vec2 uWind;\nvarying vec2 vSpin;\nvoid main() {')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+  float own = fract(float(gl_VertexID) * 0.618) * 6.2832;
+  vSpin = vec2(own + uWind.x * (0.8 + 0.3 * own), cos(own * 3.0 + uWind.x * (1.6 + 0.4 * own)));`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('void main() {', 'varying vec2 vSpin;\nvoid main() {')
+      .replace('#include <map_particle_fragment>', `
+  vec2 q = (gl_PointCoord - 0.5) * 2.0;
+  q = vec2(q.x * cos(vSpin.x) + q.y * sin(vSpin.x), q.y * cos(vSpin.x) - q.x * sin(vSpin.x));
+  q.y /= 0.15 + 0.85 * abs(vSpin.y);
+  ${paper ? 'if (abs(q.x) > 0.75 || abs(q.y) > 0.45) discard;' : 'if (abs(q.y) > 0.62 * (1.0 - q.x * q.x)) discard;'}
+  diffuseColor.rgb *= 0.65 + 0.35 * vSpin.y;`);
+  };
+  mat.customProgramCacheKey = () => `tumbling-${paper}`;
+}
+
 interface Layer { obj: Points | LineSegments; pos: Float32Array; vel: Float32Array; level: number; max: number }
 
 export class Weather {
@@ -99,12 +121,14 @@ export class Weather {
       ash: this.points(n(520), 0xc8c2ba, 0.14, false),
       embers: this.points(n(140), 0xff7a2a, 0.22, true),
       splash: this.points(wet ? n(220) : 0, wet?.rain ?? 0xffffff, 0.16, true),
-      leaves: this.points(n(160), 0xd88a2a, 0.2, false),
+      leaves: this.points(n(160), 0xd88a2a, 0.3, false),
       // M16 Charlottenburg: one Points draw each on the FX layer, only where the zone has it (none elsewhere: count 0).
       confetti: this.points(map?.id === 'charlottenburg' ? n(240) : 0, 0xffffff, 0.15, false, CONFETTI),
       motes: this.points(map?.id === 'charlottenburg' ? n(120) : 0, 0xffffff, 0.2, true, PRISM),
       diamond: this.points(map?.id === 'charlottenburg' ? n(300) : 0, 0xdcecff, 0.08, true),
     };
+    tumbling(this.layers.leaves.obj.material as PointsMaterial, false);
+    tumbling(this.layers.confetti.obj.material as PointsMaterial, true);
   }
   private rnd(): number { this.seed = (this.seed * 16807) % 2147483647; return this.seed / 2147483647; }
   private fill(count: number, stride: number): { pos: Float32Array; vel: Float32Array } {

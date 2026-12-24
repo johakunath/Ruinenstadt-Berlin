@@ -2,7 +2,7 @@
 // puddles that take the sky and the lamps, cracks, tar patches, potholes down to the old cobbles, rain rings,
 // and waves with foam along the banks. Everything is placed in world metres from two small tiling textures.
 // Pixels that mirror write 1 - strength into alpha; `mirror.ts` turns that into reflections on Qualität.
-import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RedFormat, RepeatWrapping, RGBAFormat, type Texture, Vector4 } from 'three';
+import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RedFormat, RepeatWrapping, RGBAFormat, type Texture, Vector3, Vector4 } from 'three';
 import { isWater, type MapDef, WATER_Y } from '../../data/map';
 import { Rng } from '../../sim/math';
 import type { LitMaterial } from '../materials';
@@ -12,6 +12,8 @@ import { canvas, toTexture } from '../paint';
 /** World metres of one tile of the field texture (puddles, wear, waves) and of the crack texture. */
 export const FIELD_M = 37;
 const CRACK_M = 13;
+/** Height of the clouds mirrored in puddles, metres (low, so they visibly move against the ground). */
+const CLOUD_M = 14;
 /** Puddle share of flat paved ground at `wet` 1. */
 const COVER = 0.17;
 
@@ -28,6 +30,8 @@ export interface WearUniforms {
   uBank: { value: Texture | null };
   /** Map bounds for the bank texture: min x, min z, 1 / width, 1 / depth. */
   uBounds: { value: Vector4 };
+  /** View-space place of the hero's fill light: it lights the ground but leaves no mirror image (nothing hangs there). */
+  uFill: { value: Vector3 };
 }
 
 /**
@@ -170,6 +174,7 @@ export function makeWearUniforms(profile: Profile, wet: number, stones: Texture 
     uStones: { value: stones },
     uBank: { value: null },
     uBounds: { value: new Vector4() },
+    uFill: { value: new Vector3(0, 0, 1e4) },
   };
 }
 
@@ -250,7 +255,14 @@ function groundWear(paved: string, tar: boolean): string {
     // A thin mirror over the dark, wet ground: shallow at the rim, deeper inside, broken by slow wind patches.
     float deep = smoothstep(uDry, uDry + 0.07, lvl);
     float wind = texture2D(uField, wp / 9.0 + uWearTime * vec2(0.004, 0.002)).b;
-    vec3 pool = diffuseColor.rgb * mix(0.75, 0.3, deep) + vec3(0.18, 0.195, 0.21) * mix(0.4, 0.8 + 0.5 * wind, deep);
+    // The sky in it: clouds ${CLOUD_M} m up, found along the mirrored view, so they slide as the camera moves.
+    vec3 look = normalize(vWearPos - cameraPosition);
+    vec2 sky = wp + look.xz / max(-look.y, 0.2) * ${CLOUD_M.toFixed(1)} + wSlope * 6.0;
+    float cloud = texture2D(uField, sky / 34.0 + uWearTime * vec2(0.0012, 0.0005)).r * 0.65 + texture2D(uField, sky / 13.0 + 0.4).b * 0.35;
+    float glare = 0.28 + 1.5 * smoothstep(0.42, 0.78, cloud) + 0.25 * wind;
+    // A bright lip where the water bends up at the edge.
+    float lip = smoothstep(uDry + 0.004, uDry + 0.01, lvl) * (1.0 - smoothstep(uDry + 0.012, uDry + 0.026, lvl));
+    vec3 pool = diffuseColor.rgb * mix(0.75, 0.3, deep) + vec3(0.18, 0.195, 0.21) * (mix(0.4, glare, deep) + 0.5 * lip);
     diffuseColor.rgb = mix(diffuseColor.rgb, pool, wPud);
   }`;
 }
@@ -283,6 +295,16 @@ const WATER_WEAR = /* glsl */ `#include <map_fragment>
     wPud = 1.0 - wFoam;
   }`;
 
+/** Every light as before, but the fill light without its highlight. */
+const NO_FILL_GLARE = /* glsl */ `#include <lights_physical_pars_fragment>
+uniform vec3 uFill;
+void RE_Direct_Wear(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {
+  vec3 before = reflectedLight.directSpecular;
+  RE_Direct_Physical(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+  if (dot(directLight.direction, normalize(uFill - geometryPosition)) > 0.99999) reflectedLight.directSpecular = before;
+}
+#undef RE_Direct
+#define RE_Direct RE_Direct_Wear`;
 const ROUGH = '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor * (1.0 - 0.35 * wDamp), 0.07, wPud);';
 const METAL = '#include <metalnessmap_fragment>\n  metalnessFactor = mix(metalnessFactor, 0.85, wPud);';
 const WATER_ROUGH = '#include <roughnessmap_fragment>\n  roughnessFactor = mix(0.9, roughnessFactor, wPud);';
@@ -309,6 +331,7 @@ export function wear(mat: LitMaterial, kind: 'tar' | 'stone' | 'splat' | 'water'
     }
     shader.fragmentShader = f
       .replace('#include <normal_fragment_maps>', NORMAL)
+      .replace('#include <lights_physical_pars_fragment>', NO_FILL_GLARE)
       .replace('#include <opaque_fragment>', `#include <opaque_fragment>\n  gl_FragColor.a = 1.0 - wPud * ${kind === 'water' ? '0.8' : '0.95'};`);
   };
   mat.customProgramCacheKey = () => `${old}wear-${kind}-${u.uCracks.value ? 1 : 0}`;

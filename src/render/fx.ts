@@ -2,6 +2,7 @@ import { AbilityView, type Emitters } from './abilities';
 import { ThreatView } from './threats';
 import { allWeaponAttacks } from '../data/combat';
 import type { ElementId, WeaponKindId } from '../data/items';
+import { GroundMarks } from './ground-marks';
 import { StatusMarks } from './status-fx';
 // Effects: particles (fire, embers, sparks, dust), weapon smear, enemy telegraphs, impact
 // flashes, blob shadows, drifting mist. All of it lives on the FX layer.
@@ -59,6 +60,17 @@ interface SpawnOpts {
   drag: number;
 }
 
+/** What a particle looks like; painted in the fragment shader, no texture. */
+export const SHAPE = { soft: 0, flame: 1, streak: 2, smoke: 3, chip: 4 } as const;
+
+/** Glow: big ones that rise or fly out of a blast are flames, small ones that fall are sparks. Dust: big ones are smoke, small ones chips. */
+export function shapeOf(o: Pick<SpawnOpts, 'size' | 'gravity'>, additive: boolean): number {
+  if (additive) return (o.gravity < 0 || o.gravity >= 8) && o.size >= 0.25 ? SHAPE.flame : o.gravity >= 5 && o.size <= 0.2 ? SHAPE.streak : SHAPE.soft;
+  return o.size >= 0.2 ? SHAPE.smoke : SHAPE.chip;
+}
+/** Point size against the plain dot: a flame and a streak use only part of their square. */
+const SHAPE_SIZE = [1, 1.75, 3.6, 1.25, 1.5] as const;
+
 class Particles {
   readonly points: Points;
   private readonly n: number;
@@ -70,6 +82,9 @@ class Particles {
   private readonly max: Float32Array;
   private readonly base: Float32Array;
   private readonly phys: Float32Array;
+  /** Shape number plus a random fraction (0 to 0.99) that varies it. */
+  private readonly shape: Float32Array;
+  private readonly additive: boolean;
   private next = 0;
   private readonly material: ShaderMaterial;
 
@@ -84,30 +99,67 @@ class Particles {
     // size0, grow, r, g, b
     this.base = new Float32Array(capacity * 5);
     this.phys = new Float32Array(capacity * 2);
+    this.shape = new Float32Array(capacity);
+    this.additive = blending === AdditiveBlending;
     const geo = new BufferGeometry();
     geo.setAttribute('position', new BufferAttribute(this.pos, 3).setUsage(DynamicDrawUsage));
     geo.setAttribute('pcolor', new BufferAttribute(this.col, 4).setUsage(DynamicDrawUsage));
     geo.setAttribute('psize', new BufferAttribute(this.size, 1).setUsage(DynamicDrawUsage));
+    geo.setAttribute('pvel', new BufferAttribute(this.vel, 3).setUsage(DynamicDrawUsage));
+    geo.setAttribute('pshape', new BufferAttribute(this.shape, 1).setUsage(DynamicDrawUsage));
     this.material = new ShaderMaterial({
-      uniforms: { scale: { value: 800 } },
+      uniforms: { scale: { value: 800 }, time: { value: 0 } },
       vertexShader: /* glsl */ `
         attribute vec4 pcolor;
         attribute float psize;
+        attribute vec3 pvel;
+        attribute float pshape;
         uniform float scale;
         varying vec4 vColor;
+        varying vec3 vShape;
         void main() {
           vColor = pcolor;
+          // Streaks lie along their flight on the screen.
+          vec3 dir = mat3(modelViewMatrix) * pvel;
+          vShape = vec3(pshape, normalize(dir.xy + vec2(1e-4, 0.0)));
           vec4 mv = modelViewMatrix * vec4(position, 1.0);
           gl_PointSize = psize * scale / -mv.z;
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: /* glsl */ `
+        uniform float time;
         varying vec4 vColor;
+        varying vec3 vShape;
         void main() {
-          float d = length(gl_PointCoord - 0.5);
-          float a = smoothstep(0.5, 0.12, d) * vColor.a;
+          vec2 q = vec2(gl_PointCoord.x - 0.5, 0.5 - gl_PointCoord.y) * 2.0;
+          float kind = floor(vShape.x), seed = fract(vShape.x) * 6.2832;
+          vec3 tone = vec3(1.0);
+          float a;
+          if (kind < 0.5) a = smoothstep(1.0, 0.24, length(q));
+          else if (kind < 1.5) {
+            // Flame tongue: round foot, a tip that licks, hot in the middle.
+            q.x += (0.16 * sin(q.y * 4.0 + seed + time * 9.0) + 0.07 * sin(q.y * 9.0 - time * 13.0 + seed)) * (q.y + 1.0) * 0.6;
+            float w = 0.5 * sqrt(max(0.0, 1.0 - pow(max(0.0, (q.y + 0.35) / 1.3), 1.4))) * smoothstep(-1.0, -0.45, q.y);
+            float d = abs(q.x) / max(w, 0.001);
+            a = smoothstep(1.0, 0.55, d) * step(0.001, w);
+            tone = mix(vec3(1.0, 0.72, 0.6), vec3(1.25, 1.9, 2.6), smoothstep(0.75, 0.0, d) * smoothstep(0.7, -0.5, q.y));
+          } else if (kind < 2.5) {
+            q = vec2(dot(q, vShape.yz), dot(q, vec2(-vShape.z, vShape.y)));
+            float w = 0.2 * (0.35 + 0.65 * smoothstep(-1.0, 0.7, q.x));
+            a = smoothstep(w, w * 0.25, abs(q.y)) * smoothstep(-1.0, 0.6, q.x) * smoothstep(1.0, 0.8, q.x);
+          } else if (kind < 3.5) {
+            // Smoke puff: lumpy rim, lit from above.
+            float an = atan(q.y, q.x), rim = 0.86 + 0.08 * sin(an * 2.0 + seed) + 0.05 * sin(an * 5.0 - seed * 2.0);
+            a = smoothstep(rim, rim - 0.75, length(q)) * (0.8 + 0.2 * sin(q.x * 7.0 + seed) * sin(q.y * 6.0 - seed));
+            tone = vec3(0.8 + 0.45 * q.y);
+          } else {
+            float an = seed + time * (seed - 3.0) * 3.0;
+            q = vec2(cos(an) * q.x + sin(an) * q.y, cos(an) * q.y - sin(an) * q.x);
+            a = step(max(abs(q.x), abs(q.y) * 1.9 + q.x * 0.3), 0.62) * 2.2;
+          }
+          a *= vColor.a;
           if (a < 0.003) discard;
-          gl_FragColor = vec4(vColor.rgb * ${blending === AdditiveBlending ? 'a' : '1.0'}, a${blending === AdditiveBlending ? '' : ' * 0.4'});
+          gl_FragColor = vec4(vColor.rgb * tone * ${blending === AdditiveBlending ? 'a' : '1.0'}, ${blending === AdditiveBlending ? 'a' : 'min(1.0, a * 0.42)'});
         }`,
       blending,
       transparent: true,
@@ -128,10 +180,15 @@ class Particles {
     this.max[i] = o.life;
     this.base.set([o.size, o.grow, o.r, o.g, o.b], i * 5);
     this.phys.set([o.gravity, o.drag], i * 2);
+    const k = shapeOf(o, this.additive);
+    // Same order every time, so no random stream is touched.
+    this.shape[i] = k + ((i * 0.618) % 0.99);
+    this.base[i * 5] = o.size * SHAPE_SIZE[k]!;
   }
 
   update(dt: number, time: number, pixelScale: number): void {
     this.material.uniforms.scale!.value = pixelScale;
+    this.material.uniforms.time!.value = time % 1000;
     for (let i = 0; i < this.n; i++) {
       let life = this.life[i] as number;
       if (life <= 0) {
@@ -163,6 +220,8 @@ class Particles {
     (g.getAttribute('position') as BufferAttribute).needsUpdate = true;
     (g.getAttribute('pcolor') as BufferAttribute).needsUpdate = true;
     (g.getAttribute('psize') as BufferAttribute).needsUpdate = true;
+    (g.getAttribute('pvel') as BufferAttribute).needsUpdate = true;
+    (g.getAttribute('pshape') as BufferAttribute).needsUpdate = true;
   }
 }
 
@@ -206,8 +265,11 @@ class Smear {
           float tail = exp(-behind * 3.2);
           float edge = smoothstep(0.0, 0.5, vUv.y) * smoothstep(1.0, 0.86, vUv.y);
           float core = smoothstep(0.55, 0.95, vUv.y);
-          float a = tail * edge * fade;
-          vec3 col = mix(tint, vec3(1.0, 0.96, 0.85), core * tail) * (1.2 + 3.0 * core * tail);
+          // Brush hairs along the arc, thin towards the hilt, and a hard bright line where the edge cut.
+          float hair = 0.55 + 0.45 * sin(vUv.y * 46.0 + sin(vUv.x * 7.0) * 1.6) * sin(vUv.y * 19.0 + 1.3);
+          float cut = smoothstep(0.86, 0.93, vUv.y) * smoothstep(1.0, 0.955, vUv.y) * exp(-behind * 1.7);
+          float a = max(tail * edge * mix(hair, 1.0, tail * tail), cut) * fade;
+          vec3 col = mix(tint, vec3(1.0, 0.96, 0.85), max(core * tail, cut * 0.8)) * (1.1 + 3.0 * core * tail + 1.6 * cut);
           gl_FragColor = vec4(col * a, a);
         }`,
       blending: AdditiveBlending,
@@ -341,6 +403,9 @@ export class Fx {
   private readonly abilities: AbilityView;
   private readonly threats: ThreatView;
   private readonly status: StatusMarks;
+  private readonly marks = new GroundMarks();
+  /** Whose turn it is among the near fires; runs on over the frames, so every one of them burns. */
+  private fireTurn = 0;
 
   constructor(
     private readonly fires: Vector3[],
@@ -358,7 +423,7 @@ export class Fx {
     };
     this.threats = new ThreatView(emit);
     this.status = new StatusMarks(opts.statusGlow);
-    this.group.add(this.status.mesh, this.glow.points, this.dust.points, this.smear.mesh, this.telegraphs.group, this.abilities.group, this.threats.group);
+    this.group.add(this.marks.mesh, this.status.mesh, this.glow.points, this.dust.points, this.smear.mesh, this.telegraphs.group, this.abilities.group, this.threats.group);
     const flashTex = paintGlow('rgba(255,245,220,1)', 'rgba(255,170,90,0)');
     for (let i = 0; i < 8; i++) {
       const sprite = new Sprite(new SpriteMaterial({ map: flashTex, blending: AdditiveBlending, depthWrite: false, depthTest: false, transparent: true, opacity: 0 }));
@@ -467,6 +532,7 @@ export class Fx {
   onEvent(ev: SimEvent): void {
     this.abilities.onEvent(ev);
     this.threats.onEvent(ev);
+    this.marks.onEvent(ev);
     if (ev.type === 'hit' && ev.element === 'shock' && !ev.killed) this.status.shock(ev.id);
   }
 
@@ -486,6 +552,7 @@ export class Fx {
     this.threats.update(sim, alpha, dt);
     this.time += dt;
     this.status.update(sim, alpha, dt, this.time);
+    this.marks.update(dt);
     // Fire and embers keep burning through hitstop: only the fight freezes.
     // Only fires near the hero burn (a map has dozens); each gets the same rate as the courtyard barrel.
     const p = sim.player;
@@ -503,20 +570,20 @@ export class Fx {
       }
     } else this.trailDebt = 0;
     const near = this.fires.filter((f) => (f.x - p.x) ** 2 + (f.z - p.z) ** 2 < 35 * 35);
-    this.flameDebt += dt * 34 * near.length;
+    // Few and dim enough that the tongues stay apart: stacked, they burn out to a white ball (additive, bloom).
+    this.flameDebt += dt * 17 * near.length;
     this.emberDebt += dt * (this.opts.embers / 3) * Math.min(near.length, 2);
-    let k = 0;
     for (; near.length > 0 && this.flameDebt >= 1; this.flameDebt--) {
-      const f = near[k++ % near.length] as Vector3;
+      const f = near[this.fireTurn++ % near.length] as Vector3;
       this.glow.spawn({
         x: f.x + this.rng.range(-0.2, 0.2), y: f.y + this.rng.range(0, 0.15), z: f.z + this.rng.range(-0.2, 0.2),
         vx: this.rng.range(-0.25, 0.25), vy: this.rng.range(1.2, 2.6), vz: this.rng.range(-0.25, 0.25),
-        life: this.rng.range(0.3, 0.6), size: this.rng.range(0.4, 0.75), grow: 0.25,
-        r: 1.5, g: 0.62, b: 0.12, gravity: -1.5, drag: 1.2,
+        life: this.rng.range(0.35, 0.65), size: this.rng.range(0.4, 0.75), grow: 0.25,
+        r: 0.8, g: 0.27, b: 0.04, gravity: -1.5, drag: 1.2,
       });
     }
     for (; near.length > 0 && this.emberDebt >= 1; this.emberDebt--) {
-      const f = near[k++ % near.length] as Vector3;
+      const f = near[this.fireTurn++ % near.length] as Vector3;
       this.glow.spawn({
         x: f.x + this.rng.range(-0.25, 0.25), y: f.y + 0.3, z: f.z + this.rng.range(-0.25, 0.25),
         vx: this.rng.range(-0.5, 0.9), vy: this.rng.range(0.8, 2.4), vz: this.rng.range(-0.5, 0.5),

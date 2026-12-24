@@ -46,6 +46,7 @@ What is in the game now. Updated 2026-12-23. Next work: `docs/migration.md` › 
 ## Latest (2026-12-23)
 
 - Light, ground and streets on every map (K1): each map has its own light with fog, lamp halos and light shafts (Köpenick is now the blue hour, Xhain a foggy moon night); puddles mirror lamps, facades and figures, rain leaves rings, the Spree has waves and foam; asphalt shows cracks, patches and potholes; weeds and leaves gather along the kerbs, and checkpoints, crashes and overgrown wrecks stand between the fights.
+- The world moves (K2): trees and bushes have real leaves, grass grows on every lawn, plants sway in gusts and bend away from the hero, leaves and newspaper blow over the streets. Fights have real flames, spark streaks and smoke; slams crack the ground, fire leaves soot; shrines carry a crystal in a shaft of light. Puddles mirror the clouds, fire barrels burn with real flames, and sandbags look like sacks. Maps load faster: building the level of Köpenick takes less than a third of the time.
 
 ## 2026-12-01
 

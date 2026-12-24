@@ -3,8 +3,8 @@
 import { Box3, BufferGeometry, Color, CylinderGeometry, Euler, Group, InstancedMesh, type Material, Matrix4, PlaneGeometry, Quaternion, Vector3 } from 'three';
 import { areaAt, type GroundKind, type Lot, type MapDef, streetDist } from '../../data/map';
 import { Rng } from '../../sim/math';
-import { OCCLUDER_LAYER } from '../layers';
-import { blobGeo, buildUndergrowth, cardGeo, fringe, mtx, plantMats } from '../vegetation';
+import { FX_LAYER, OCCLUDER_LAYER } from '../layers';
+import { blobGeo, buildUndergrowth, cardGeo, COAT_CARDS, fringe, leafCoat, mtx, plantMats } from '../vegetation';
 import type { ChunkBuilder, RGB } from '../map-world';
 import type { MapMats } from './mats';
 import { surfaceAt } from './ground';
@@ -135,20 +135,39 @@ export function buildTrees(m: MapDef, lots: Lot[], mats: MapMats, chunkKey: (x: 
     bk.boxes.push(crownBox);
   }
   const crownGeo = blobGeo(1);
+  // Under a leaf coat the solid core shrinks, so its straight edges stay inside the leaves.
+  const cards = COAT_CARDS[mats.profile.id], core = new Matrix4().makeScale(0.84, 0.84, 0.84), inner = new Matrix4();
   for (const bk of buckets.values()) {
     if (bk.crowns.length === 0) continue;
     const im = new InstancedMesh(crownGeo, plantMats(mats).foliage, bk.crowns.length);
     bk.crowns.forEach((t, i) => {
-      im.setMatrixAt(i, t.m);
+      im.setMatrixAt(i, cards ? inner.multiplyMatrices(t.m, core) : t.m);
       im.setColorAt(i, t.c);
     });
     im.castShadow = true;
     im.receiveShadow = true;
     im.computeBoundingSphere();
     // Crowns are contour occluders (hero and enemies behind a tree); their depth renders only when a box covers a character.
-    im.layers.enable(OCCLUDER_LAYER);
-    im.userData.boxes = bk.boxes;
+    if (cards === 0) {
+      im.layers.enable(OCCLUDER_LAYER);
+      im.userData.boxes = bk.boxes;
+    }
     group.add(im);
+    // The leaf coat: same clumps, one more draw, outside the outline pre-pass (it sways).
+    if (cards === 0) continue;
+    // The mask keeps the full clump: leaves hide a character just as well as the core does.
+    const mask = new InstancedMesh(crownGeo, plantMats(mats).foliage, bk.crowns.length);
+    const coat = new InstancedMesh(leafCoat(cards), plantMats(mats).coat, bk.crowns.length);
+    bk.crowns.forEach((t, i) => coat.setMatrixAt(i, t.m));
+    mask.instanceMatrix = coat.instanceMatrix;
+    mask.layers.set(OCCLUDER_LAYER);
+    mask.userData.boxes = bk.boxes;
+    mask.computeBoundingSphere();
+    coat.instanceColor = im.instanceColor;
+    coat.receiveShadow = true;
+    coat.layers.set(FX_LAYER);
+    coat.computeBoundingSphere();
+    group.add(coat, mask);
   }
 }
 const IDENT = new Matrix4();

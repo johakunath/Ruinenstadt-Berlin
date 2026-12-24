@@ -109,13 +109,18 @@ export function inPoly(poly: readonly Pt[], x: number, z: number): boolean {
 export function lineDist(pts: readonly Pt[], x: number, z: number, dir?: { x: number; z: number }): number {
   let best = Infinity;
   for (let i = 1; i < pts.length; i++) {
-    const [ax, az] = pts[i - 1] as Pt;
-    const [bx, bz] = pts[i] as Pt;
-    const dx = bx - ax;
-    const dz = bz - az;
+    const a = pts[i - 1] as Pt;
+    const b = pts[i] as Pt;
+    const ax = a[0];
+    const az = a[1];
+    const dx = b[0] - ax;
+    const dz = b[1] - az;
     const l2 = dx * dx + dz * dz || 1;
     const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2));
-    const d = Math.hypot(x - ax - dx * t, z - az - dz * t);
+    // Squared until the end: this runs for every cell of the walk grid, and `Math.hypot` made it take seconds.
+    const ex = x - ax - dx * t;
+    const ez = z - az - dz * t;
+    const d = ex * ex + ez * ez;
     if (d < best) {
       best = d;
       if (dir) {
@@ -125,7 +130,7 @@ export function lineDist(pts: readonly Pt[], x: number, z: number, dir?: { x: nu
       }
     }
   }
-  return best;
+  return Math.sqrt(best);
 }
 
 export function ellipse(cx: number, cz: number, rx: number, rz: number, n = 20): Pt[] {
@@ -178,7 +183,8 @@ export function onStair(t: Terrace, x: number, z: number, pad = 0): Stair | null
 
 /** Distance from a point to the outline of a closed polygon. */
 export function polyEdgeDist(poly: readonly Pt[], x: number, z: number): number {
-  return lineDist([...poly, poly[0] as Pt], x, z);
+  // The closing edge on its own, so the outline is not copied for every point asked.
+  return Math.min(lineDist(poly, x, z), lineDist([poly[poly.length - 1] as Pt, poly[0] as Pt], x, z));
 }
 
 /** Smooth deterministic noise in about [-1, 1] (sums of sines), for banks and relief. */

@@ -17,6 +17,7 @@
 // Worn surfaces (2026-11-19, Johannes: too even, too clean): `weather` runs after each sight's builder over the walls
 // it drew (recipes `GRIME` in the three builder files), the damage dressing (`shutter`, `props`, `sandbags`, `battens`,
 // `tarp`, `scaffold`) and the period posters (`paintPosters`) are opt-in helpers only these builders call.
+import { sandbagGeo } from './sandbag';
 import { BufferAttribute, BufferGeometry, CylinderGeometry, Matrix4, SphereGeometry, Vector3, type Material } from 'three';
 import { OPEN_PARTS, type Landmark, type LandmarkKind, type MapDef, type Pt, type Terrace, type Wall, WALL_KIND } from '../data/map';
 import { Rng } from '../sim/math';
@@ -869,7 +870,7 @@ export function sandbags(c: Ctx, m: Matrix4, w: number, rows: number, rng: Rng):
     const n = Math.max(1, Math.round(w / 0.62) - (r % 2));
     for (let i = 0; i < n; i++) {
       const x = -w / 2 + (i + 0.5 + (r % 2) * 0.5) * (w / Math.max(1, Math.round(w / 0.62)));
-      c.b.box(c.M.burlap, sub(m, x, r * 0.24 + 0.12, 0.22, rng.range(-0.12, 0.12)), 0.58, 0.24, 0.38, [0.82 + rng.range(-0.06, 0.06), 0.74, 0.58]);
+      c.b.geo(c.M.burlap, sandbagGeo(), sub(m, x, r * 0.21, 0.22, rng.range(-0.12, 0.12)), [0.95 + rng.range(-0.06, 0.06), 0.86, 0.68]);
     }
   }
 }
