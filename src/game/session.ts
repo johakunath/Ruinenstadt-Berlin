@@ -13,7 +13,7 @@ import { alexMap } from '../data/alexanderplatz';
 import { generateLots, generateProps, mapLevel, type Lot, type MapDef } from '../data/map';
 import type { Prop } from '../data/courtyard';
 import { LINE_FREED, LINES, stopName } from '../data/lines';
-import { ENEMIES } from '../data/enemies';
+import { ENEMIES, type EnemyKind } from '../data/enemies';
 import { MAP_FREED, MAP_NAME, MAP_WON, type MapId } from '../ui/maps';
 import type { Level } from '../sim/level';
 
@@ -130,6 +130,15 @@ export function bossesFor(s: Session, spawn: readonly string[]): string[] | unde
   // Bosses that bring another: the Spiegelpaar her reflection.
   if (kinds.includes('spiegelpaar')) kinds.push('spiegelbild');
   return own.length === 0 ? undefined : kinds;
+}
+/** The kinds this run's waves, events, bosses and `?spawn=` can bring; their clothes are sewn while loading. */
+export function mobsFor(s: Session, spawn: readonly string[]): EnemyKind[] {
+  if (s.isCamp) return [];
+  const waves = s.level?.encounters.flatMap((e) => e.waves.flatMap((w) => [...w.bosses, ...(Object.keys(w.mix) as EnemyKind[]).filter((k) => (w.mix[k] ?? 0) > 0)])) ?? [];
+  // Without waves (the courtyard) the spawner draws by weight.
+  const any = waves.length ? [] : Object.values(ENEMIES).filter((k) => k.weight > 0).map((k) => k.kind);
+  const asked = spawn.map((k) => k.split('+')[0]!).filter((k): k is EnemyKind => k in ENEMIES);
+  return [...new Set<EnemyKind>([...asked, 'walker', 'runner', ...waves, ...any])];
 }
 /** H3: the female boss base (Spreehexe, Wurzel-Mutter), where one of them can appear. */
 export function femalesFor(s: Session, spawn: readonly string[]): boolean {

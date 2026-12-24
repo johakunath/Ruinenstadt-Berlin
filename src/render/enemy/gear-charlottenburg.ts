@@ -1,12 +1,12 @@
-// Gear of the Charlottenburg kinds (M16): glass, tux and gowns, and the 1920s dress on `revue` maps.
+// Gear of the Charlottenburg bosses and dancers (M16): glass, tux and gowns (the ghouls: `gear-mobs.ts`).
 
-import { BoxGeometry, BufferGeometry, CatmullRomCurve3, ConeGeometry, CylinderGeometry, ExtrudeGeometry, Float32BufferAttribute, IcosahedronGeometry, OctahedronGeometry, Quaternion, Shape, SphereGeometry, TorusGeometry, TubeGeometry, Vector3 } from 'three';
+import { BufferGeometry, ConeGeometry, CylinderGeometry, Float32BufferAttribute, IcosahedronGeometry, OctahedronGeometry, Quaternion, SphereGeometry, TorusGeometry, Vector3 } from 'three';
 import { band, BodyFit, fitCoat, onShell, ringDrop, ringGrow, shell, strip } from './fit';
 import type { GearCtx, GearKind } from './gear';
-import { glassFan, moustache, shard, topHat, tunic } from './hats';
-import { cable, type GearKit, type Part, tf } from './kit';
+import { moustache, shard, topHat } from './hats';
+import { type GearKit, type Part, tf } from './kit';
 
-/** Charlottenburg kinds and the revue dress. */
+/** Charlottenburg bosses and the Scherbentänzerin. */
 export function gearCharlottenburg(c: GearCtx, kind: GearKind): boolean {
   const { model, mount, hangOn, mountCoat } = c;
   switch (kind) {
@@ -50,54 +50,6 @@ export function gearCharlottenburg(c: GearCtx, kind: GearKind): boolean {
         [tf(new SphereGeometry(0.11, 12, 6, Math.PI / 2 - 1.1, 2.2, 1.15, 0.6), eye.x, eye.y - 0.02, eye.z - 0.085), refl ? 'frost' : 'shirt'],
       ], at.y - hp.y, at.z - hp.z, at.x - hp.x);
       mount('neck_01', [[tf(new TorusGeometry(0.075, 0.012, 5, 16).scale(1.1, 1, 1.05), 0, -0.04, 0.012, Math.PI / 2 + 0.3), 'pearl']]);
-      break;
-    }
-    case 'loge': {
-      // M16 board: a box-seat bruiser in a torn tux. The smoked-glass front on the chest is gear [0]: it hangs from its
-      // top edge and swings aside while his guard is down; a lit chandelier glows behind it. Glass shards on the shoulders
-      // and fists, a crimson cape scrap.
-      const plate = new Shape();
-      const W = 0.21, H = 0.44;
-      plate.moveTo(-W, 0); plate.lineTo(W, 0); plate.lineTo(W * 1.08, -H * 0.45); plate.lineTo(W * 0.6, -H); plate.lineTo(-W * 0.6, -H); plate.lineTo(-W * 1.08, -H * 0.45); plate.lineTo(-W, 0);
-      const pane = new ExtrudeGeometry(plate, { depth: 0.02, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.012, bevelSegments: 1, curveSegments: 1 });
-      const facets: Part[] = [[pane, 'smoke']];
-      for (const [x, y, w, h, r] of [[-0.08, -0.13, 0.04, 0.14, 0.4], [0.09, -0.17, 0.035, 0.15, -0.5], [0, -0.3, 0.05, 0.12, 0.1], [-0.12, -0.33, 0.03, 0.08, -0.6], [0.14, -0.06, 0.03, 0.07, 0.9]] as const) facets.push([tf(shard(w, h), x, y, 0.03, 0, 0, r), 'glass']);
-      facets.push([new TubeGeometry(new CatmullRomCurve3(plate.getPoints(1).map((q) => new Vector3(q.x, q.y, 0.03)), true), 24, 0.01, 4, true), 'silver']);
-      mount('spine_03', facets, 0.06, 0.27);
-      mount('spine_03', [
-        // The chandelier inside his chest: three lit drops on a brass ring.
-        [tf(new TorusGeometry(0.08, 0.008, 4, 14), 0, -0.1, 0.24, Math.PI / 2), 'brass'],
-        ...[-1, 0, 1].map((k): Part => [tf(new OctahedronGeometry(0.03, 0).scale(1, 1.6, 1), k * 0.07, -0.16 - (k === 0 ? 0.04 : 0), 0.25), 'chandelier']),
-      ], 0.08);
-      const fit = new BodyFit(model);
-      const coat = fitCoat(fit, { mat: 'tux', pad: 0.03, hem: 0.42, flare: 0.12, open: 1.5, collar: 'velvet', jag: 0.06 });
-      const o3 = coat.o('spine_03');
-      const c = coat.chest, top = c.length - 1;
-      coat.add('spine_03', [shell([ringGrow(c[top - 1]!, 1.06, 0.02), ringGrow(c[top - 3]!, 1.06, 0.03), ringGrow(c[1]!, 1.04, 0.04)], o3, [2.6, 3.4, 4.2], 14, 0.1), 'velvet']);
-      for (const sd of ['l', 'r'] as const) {
-        const up = `upperarm_${sd}` as const, lo = `lowerarm_${sd}` as const, s = sd === 'l' ? 1 : -1;
-        coat.add(up, ...[0, 1, 2].map((i): Part => [tf(shard(0.05, 0.16 - i * 0.03), s * 0.04, 0.02 - i * 0.03, -0.03 + i * 0.05, 0.3 - i * 0.3, 0, s * (1.1 + i * 0.2)), 'smoke']));
-        coat.add(lo, [band(coat.arm[lo], coat.o(lo), 1.6, 3, 0.012), 'smoke']);
-      }
-      mountCoat(coat, 0.5);
-      for (const sd of ['l', 'r']) mount(`hand_${sd}`, [0, 1, 2, 3].map((i): Part => [tf(shard(0.035, 0.1), (i - 1.5) * 0.03, -0.05, 0.03, Math.PI * 0.7, 0, (i - 1.5) * 0.3), i % 2 ? 'glass' : 'smoke']));
-      break;
-    }
-    case 'souffleur': {
-      // M16 board: the prompter in a long plum coat, a white mirror mask, a fan crest of glass behind the head, violet
-      // ribbons trailing from the shoulders. He hovers (`poseZombie`).
-      const fit = new BodyFit(model);
-      const coat = fitCoat(fit, { mat: 'plum', pad: 0.025, hem: 0.3, flare: 0.18, open: 1.1, jag: 0.12 });
-      mountCoat(coat, 0.55);
-      const head = fit.box(['Head']), hp = fit.at('Head');
-      const at = new Vector3(head.c.x, head.c.y, head.c.z);
-      const eye = fit.eyes.clone().sub(at);
-      mount('Head', [
-        ...glassFan(11, Math.PI * 1.15, 0.44, 0.05).map(([g, m]): Part => [g.rotateX(-0.35).translate(0, 0.0, -0.12), m]),
-        [tf(new SphereGeometry(0.115, 14, 10, Math.PI / 2 - 1.2, 2.4, 0.5, 1.9).scale(1, 1.12, 1), eye.x, eye.y - 0.02, eye.z - 0.085), 'shirt'],
-        ...[-1, 1].map((k): Part => [tf(new BoxGeometry(0.035, 0.012, 0.01), eye.x + k * 0.04, eye.y, eye.z + 0.035), 'mirror']),
-      ], at.y - hp.y, at.z - hp.z, at.x - hp.x);
-      mount('spine_03', [-1, -0.4, 0.4, 1].map((k): Part => [cable([[k * 0.14, 0.12, -0.12], [k * 0.22, -0.1, -0.22], [k * 0.26, -0.45, -0.18], [k * 0.3, -0.8, -0.26]], 0.014), 'feather']), 0.08);
       break;
     }
     case 'conferencier': {
@@ -229,36 +181,6 @@ export function gearCharlottenburg(c: GearCtx, kind: GearKind): boolean {
       mount('neck_01', [[tf(new TorusGeometry(0.075, 0.014, 5, 16).scale(1.1, 1, 1.05), 0, -0.05, 0.012, Math.PI / 2 + 0.3), 'pearl']]);
       break;
     }
-    // M16 1920s dress for the plain Zeitlose on `revue` maps.
-    case 'revueTails':
-      mount('spine_03', [...tunic('tux', 'tux'), [tf(new BoxGeometry(0.12, 0.3, 0.02), 0, 0.04, 0.2), 'shirt'],
-        [tf(new ConeGeometry(0.03, 0.06, 4), -0.03, 0.17, 0.19, 0, 0, Math.PI / 2), 'velvet'], [tf(new ConeGeometry(0.03, 0.06, 4), 0.03, 0.17, 0.19, 0, 0, -Math.PI / 2), 'velvet']], 0.08);
-      mount('pelvis', [[tf(new CylinderGeometry(0.21, 0.26, 0.6, 10, 1, true, Math.PI * 0.6, Math.PI * 0.8), 0, -0.28, 0), 'tux']]);
-      break;
-    case 'revueUsher':
-      mount('spine_03', [...tunic('velvet', 'brass'), [tf(new BoxGeometry(0.42, 0.04, 0.3), 0, -0.36, 0), 'brass']], 0.08);
-      mount('Head', [[tf(new CylinderGeometry(0.12, 0.12, 0.08, 12), 0, 0.05, 0), 'velvet'], [tf(new TorusGeometry(0.121, 0.008, 4, 14), 0, 0.03, 0, Math.PI / 2), 'brass']], 0.12);
-      break;
-    case 'revuePage':
-      mount('spine_03', [...tunic('velvet', 'brass')], 0.08);
-      mount('Head', [[tf(new CylinderGeometry(0.09, 0.09, 0.07, 12), 0.03, 0.05, 0, 0, 0, -0.25), 'velvet'], [tf(new CylinderGeometry(0.092, 0.092, 0.015, 12), 0.03, 0.08, 0, 0, 0, -0.25), 'brass']], 0.13);
-      break;
-    case 'revueHand':
-      // The stagehand: a leather apron, a flat cap, a coil of rope on the shoulder.
-      mount('spine_03', [[tf(new BoxGeometry(0.4, 0.5, 0.02), 0, -0.2, 0.25, 0.08), 'stagecloth'], [tf(new TorusGeometry(0.14, 0.03, 5, 14), 0.2, 0.08, -0.04, 0.3, 0.4, 1.3), 'paper']], 0.08);
-      mount('pelvis', [[tf(new BoxGeometry(0.42, 0.42, 0.02), 0, -0.22, 0.2, 0.12), 'stagecloth']]);
-      mount('Head', [[tf(new CylinderGeometry(0.14, 0.14, 0.05, 12).scale(1, 1, 1.1), 0, 0.04, -0.01), 'dark'], [tf(new BoxGeometry(0.2, 0.012, 0.09), 0, 0.02, 0.13, 0.15), 'dark']], 0.1);
-      break;
-    case 'revueTray':
-      // The cigarette girl: a tray on a strap in front of the belly, a pillbox hat.
-      mount('spine_01', [
-        [tf(new BoxGeometry(0.42, 0.03, 0.22), 0, 0.02, 0.36), 'velvet'],
-        [tf(new BoxGeometry(0.43, 0.05, 0.23), 0, 0.045, 0.36), 'brass'],
-        ...[-0.14, -0.05, 0.04, 0.13].map((x): Part => [tf(new BoxGeometry(0.06, 0.05, 0.08), x, 0.06, 0.36), 'shirt']),
-      ]);
-      mount('neck_01', [[cable([[-0.12, -0.02, 0.08], [-0.2, -0.3, 0.2], [-0.2, -0.55, 0.32]], 0.012), 'velvet'], [cable([[0.12, -0.02, 0.08], [0.2, -0.3, 0.2], [0.2, -0.55, 0.32]], 0.012), 'velvet']]);
-      mount('Head', [[tf(new CylinderGeometry(0.09, 0.09, 0.06, 12), -0.04, 0.05, 0, 0, 0, 0.3), 'velvet']], 0.13);
-      break;
     default:
       return false;
   }
