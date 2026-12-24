@@ -7,6 +7,7 @@ import { isWater, type MapDef, WATER_Y } from '../../data/map';
 import { Rng } from '../../sim/math';
 import type { LitMaterial } from '../materials';
 import type { Profile } from '../profile';
+import type { Sky } from '../sky';
 import { canvas, toTexture } from '../paint';
 
 /** World metres of one tile of the field texture (puddles, wear, waves) and of the crack texture. */
@@ -24,6 +25,8 @@ export interface WearUniforms {
   uRain: { value: number };
   /** Puddle threshold in the field's 0 to 1 range (1 = dry). */
   uDry: { value: number };
+  /** Colour of the sky in the puddles (`skyTint`). */
+  uSkyTint: { value: Vector3 };
   uField: { value: Texture };
   uCracks: { value: Texture | null };
   uStones: { value: Texture | null };
@@ -193,6 +196,7 @@ export function makeWearUniforms(profile: Profile, wet: number, stones: Texture 
     uWearTime: { value: 0 },
     uRain: { value: 0 },
     uDry: { value: 1 - COVER * wet },
+    uSkyTint: { value: new Vector3(0.18, 0.195, 0.21) },
     uField: { value: fieldTexture() },
     uCracks: { value: lean ? null : crackTexture(profile.smallTextures ? 512 : 1024, profile.anisotropy) },
     uStones: { value: stones },
@@ -200,6 +204,13 @@ export function makeWearUniforms(profile: Profile, wet: number, stones: Texture 
     uBounds: { value: new Vector4() },
     uFill: { value: new Vector3(0, 0, 1e4) },
   };
+}
+
+/** What a puddle shows of a sky: its colour half way up, where the camera's mirrored view ends, always equally bright (the lights of the map make it light or dark). */
+export function skyTint(sky: Pick<Sky, 'env'>, out: Vector3): Vector3 {
+  const { top, horizon } = sky.env, c = top.map((t, i) => t * 0.55 + horizon[i]! * 0.45), l = c[0]! * 0.3 + c[1]! * 0.6 + c[2]! * 0.1;
+  // Mostly grey: the map's lights colour it once more, and a violet pool in Mitte would read as poison.
+  return out.set(...(c.map((v) => 0.195 * (0.7 + (0.3 * v) / Math.max(l, 1e-4))) as [number, number, number]));
 }
 
 /** The bank distances of the map, once its water is known. */
@@ -218,6 +229,7 @@ varying float vWearUp;
 uniform float uWearTime;
 uniform float uRain;
 uniform float uDry;
+uniform vec3 uSkyTint;
 uniform sampler2D uField;
 uniform sampler2D uCracks;
 uniform sampler2D uStones;
@@ -261,9 +273,14 @@ const SLABS = /* glsl */ `
       float tilt = dot(q - 0.5, dirn);
       float edge = min(min(q.x, 1.0 - q.x), min(q.y, 1.0 - q.y));
       float shade = 0.92 + 0.16 * h4.z + tilt * (0.06 + 0.4 * step(0.72, h4.w) * (0.2 + worn));
-      // A crack across the slab, bent once.
-      float cut = abs(dot(q - 0.5 + (h4.zw - 0.5) * 0.3, dirn) + 0.09 * abs(dot(q - 0.5, vec2(-dirn.y, dirn.x))) - 0.03);
-      float crack = (1.0 - smoothstep(0.012, 0.012 + px, cut)) * step(1.0 - 0.03 - 0.35 * worn, h4.y);
+      // A jagged crack across the slab, every third with a branch. Its own random numbers: h4.y picks the slab, so
+      // with dirn all cracks ran the same way (K21).
+      vec4 r4 = fract(h4.yzwx * vec4(57.31, 91.73, 37.17, 71.9)) * 6.2832;
+      vec2 cd = vec2(cos(r4.x), sin(r4.x)), cq = q - 0.5;
+      float al = dot(cq, vec2(-cd.y, cd.x)), jag = 0.045 * sin(al * 11.0 + r4.y) + 0.022 * sin(al * 27.0 + r4.z);
+      float side = dot(cq, cd) + jag + (r4.w - 3.14) * 0.05, w0 = 0.006 + 0.009 * abs(sin(al * 5.0 + r4.z)), aa = px * 0.6;
+      float cut = abs(side), arm = abs(al + 0.55 * side + jag - 0.05) + step(side, 0.0) + step(r4.y, 4.2);
+      float crack = (1.0 - smoothstep(w0, w0 + aa, min(cut, arm))) * step(1.0 - 0.03 - 0.3 * worn, h4.y);
       // A broken corner, or the whole slab gone.
       vec2 c2 = vec2(h4.x > 0.5 ? q.x : 1.0 - q.x, h4.z > 0.5 ? q.y : 1.0 - q.y);
       float corner = smoothstep(-px, px, 0.36 + 0.2 * h4.y - c2.x - c2.y * (0.8 + 0.5 * h4.w)) * step(1.0 - 0.015 - 0.25 * worn, h4.w);
@@ -273,7 +290,7 @@ const SLABS = /* glsl */ `
       vec3 earth = mix(sand, tG.rgb * 0.95, smoothstep(0.35, 0.6, tG.g + (h4.z - 0.5) * 0.5));
       // The rim towards the camera light is in shade: the bed lies lower than the slabs around it.
       earth *= 0.6 + 0.4 * smoothstep(0.0, 0.22, min(q.y, q.x * 1.4));
-      diffuseColor.rgb *= mix(1.0, shade * (1.0 - 0.7 * crack), is);
+      diffuseColor.rgb *= mix(1.0, shade * (1.0 - 0.62 * crack), is);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.1, 0.13, 0.05), (1.0 - smoothstep(0.03, 0.03 + px + 0.04 * h4.y, edge)) * worn * is * 0.75);
       diffuseColor.rgb = mix(diffuseColor.rgb, earth, gone);
       hole = max(hole, gone * 0.6);
@@ -318,9 +335,9 @@ function groundWear(paved: string, tar: boolean, slabs = false): string {
     vec2 sky = wp + look.xz / max(-look.y, 0.2) * ${CLOUD_M.toFixed(1)} + wSlope * 6.0;
     float cloud = texture2D(uField, sky / 34.0 + uWearTime * vec2(0.0012, 0.0005)).r * 0.65 + texture2D(uField, sky / 13.0 + 0.4).b * 0.35;
     float glare = 0.28 + 1.5 * smoothstep(0.42, 0.78, cloud) + 0.25 * wind;
-    // A bright lip where the water bends up at the edge.
+    // A thin bright lip where the water bends up at the edge.
     float lip = smoothstep(uDry + 0.004, uDry + 0.01, lvl) * (1.0 - smoothstep(uDry + 0.012, uDry + 0.026, lvl));
-    vec3 pool = diffuseColor.rgb * mix(0.75, 0.3, deep) + vec3(0.18, 0.195, 0.21) * (mix(0.4, glare, deep) + 0.5 * lip);
+    vec3 pool = diffuseColor.rgb * mix(0.75, 0.3, deep) + uSkyTint * (mix(0.4, glare, deep) + 0.36 * lip);
     diffuseColor.rgb = mix(diffuseColor.rgb, pool, wPud);
   }`;
 }

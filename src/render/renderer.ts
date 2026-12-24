@@ -55,6 +55,7 @@ import { campStates } from '../sim/camp';
 import { CampStationsView } from './camp-stations';
 import { BarrierView } from './barriers';
 import { Critters } from './critters';
+import { skyTint } from './map/wear';
 
 /** 2D #43: a hit taking this share of max life or more is heavy (stronger flinch and shake). */
 const HEAVY_HIT = 0.15;
@@ -325,6 +326,7 @@ export class GameRenderer {
       this.world.moon.intensity = s.sun.intensity;
     }
     this.world.setLamps?.(s.lamps);
+    if (this.world.wear) skyTint(s, this.world.wear.uSkyTint.value);
     this.post.grade({ ...this.opts.look, ...s.look }, s.air);
   }
 

@@ -34,7 +34,7 @@ import { buildSearchlights } from './searchlights';
 import { buildCharlottenburgLandmark, buildCharlottenburgWorld, CHARLOTTENBURG_KINDS, CHARLOTTENBURG_WEAR } from './charlottenburg-world';
 import { buildKneipe, buildWeddingLandmark, buildWeddingWorld, makeWeddingMats, WEDDING_KINDS } from './wedding-world';
 import { inKneipe } from '../data/kneipe';
-import { makeWearUniforms, setBanks, wear } from './map/wear';
+import { makeWearUniforms, setBanks, skyTint, wear } from './map/wear';
 import { NIGHT_SKY, type Sky, type Wet } from './sky';
 import { isOccluderProp } from './layers';
 import { buildTunnelExtras, buildTunnelView } from './tunnel-view';
@@ -300,6 +300,7 @@ export function buildMapWorld(materials: Materials, m: MapDef, lots: Lot[], prop
   // Worn, wet ground and moving water. The tower decks and the camp keep their own dry floors.
   const worn = !m.decks && !m.camp ? makeWearUniforms(materials.profile, sky.puddles ?? 0.4, mats.cobbles.map) : undefined;
   if (worn) {
+    skyTint(sky, worn.uSkyTint.value);
     setBanks(worn, m);
     wear(mats.asphalt, 'tar', worn, materials.profile);
     wear(mats.cobbles, 'stone', worn, materials.profile);
