@@ -22,7 +22,7 @@ function flipped(g: BufferGeometry): number {
 
 describe('rooms of a cut building', () => {
   it('stays below the cut and inside the footprint, faces outward, for every kind and winding', () => {
-    for (const kind of ['home', 'hall', 'plain'] as RoomKind[]) for (const rot of [0, 0.7, 2.4]) for (const turn of [false, true]) {
+    for (const kind of ['home', 'hall', 'plain', 'vault'] as RoomKind[]) for (const rot of [0, 0.7, 2.4]) for (const turn of [false, true]) {
       const poly = rect(14, 9, rot), sheets = cutRooms(turn ? [...poly].reverse() : poly, Y, 7, 'rooms', kind)!;
       expect(sheets).not.toBeNull();
       for (const g of sheets.values()) {

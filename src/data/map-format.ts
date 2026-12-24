@@ -104,8 +104,8 @@ export interface Landmark {
   walkUnder?: boolean;
   /** Shown when the hero enters (Späti rest stops). */
   name?: string;
-  /** V1 B cutaway (`src/data/cut.ts`): cut off above `h` while the hero is behind it (north, within `reach`). `outside`: not while she is inside its footprint (a hall one walks into). */
-  cut?: { h?: number; reach?: number; outside?: boolean };
+  /** V1 B cutaway (`src/data/cut.ts`): cut off above `h` while the hero is behind it (north, within `reach`). `room`: a hall one walks into; its walls stay up while she is in this box or circle (local frame). */
+  cut?: { h?: number; reach?: number; room?: { hx: number; hz: number } | { r: number } };
   /** Which figure of a kind (the three Spreepark dinosaurs). */
   variant?: number;
 }

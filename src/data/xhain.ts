@@ -306,6 +306,7 @@ export function xhainMap(scale = 1): MapDef {
     landmarks,
     encounters,
     zones,
+    cutStreets: true,
     rail: null,
     hills: [{ name: 'Görli-Hügel', x: GOERLI_AT(35)[0] * s, z: GOERLI_AT(35)[1] * s, r: 5, slope: 9 * s, h: 2.2 }],
     terraces,

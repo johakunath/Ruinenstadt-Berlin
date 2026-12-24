@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { CUT, cutActive, cutPlan, frontCut, hides, LANDMARK_PART, STOREY, type CutZone } from './cut';
+import { CUT, cutActive, cutPlan, frontCut, hides, LANDMARK_PART, railPieces, STOREY, type CutZone } from './cut';
 import { generateLots, inPoly, type Lot, type MapDef } from './map';
+import { alexMap } from './alexanderplatz';
+import { charlottenburgMap } from './charlottenburg';
+import { weddingMap } from './wedding';
 import { koepenickMap } from './koepenick';
 import { xhainMap } from './xhain';
 import { FLOOR_H, GROUND_H, PARAPET } from '../render/world';
@@ -98,5 +101,26 @@ describe('cutaway plan (V1 B)', () => {
     expect(cutActive(zone, 10.5, 5, false)).toBe(false);
     expect(cutActive(zone, 10.5, 5, true)).toBe(true);
     expect(cutActive(zone, 10 + CUT.leave + 0.1, 5, true)).toBe(false);
+  });
+});
+
+describe('S-Bahn viaducts (K7)', () => {
+  it('every piece opens for the hero behind it and stays closed for her in front of it', () => {
+    for (const m of [alexMap(), charlottenburgMap(), weddingMap()]) {
+      const pieces = railPieces(m), zones = cutPlan(m, []).zones.filter((z) => z.name.startsWith('rail '));
+      expect(zones).toHaveLength(pieces.length);
+      pieces.forEach((p, i) => {
+        const x = (p.a[0] + p.b[0]) / 2, z = (p.a[1] + p.b[1]) / 2, len = Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1]);
+        expect(len).toBeLessThan(37);
+        // How far the viaduct reaches north and south of its middle line here.
+        const half = Math.min(p.width / 2 / Math.max(0.2, Math.abs((p.b[0] - p.a[0]) / len)), len / 2 + p.width);
+        expect(inPoly(zones[i]!.poly, x, z - half - 1), `${m.id} ${i}`).toBe(true);
+        if (Math.abs((p.b[0] - p.a[0]) / len) > 0.8) expect(inPoly(zones[i]!.poly, x, z + half + 3), `${m.id} ${i}`).toBe(false);
+      });
+    }
+  });
+
+  it('maps without cutStreets keep them closed', () => {
+    expect(cutPlan({ ...alexMap(), cutStreets: false }, []).parts.filter((p) => p.kind === 'rail')).toEqual([]);
   });
 });

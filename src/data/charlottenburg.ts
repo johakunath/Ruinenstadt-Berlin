@@ -348,7 +348,7 @@ export function charlottenburgMap(scale = 1): MapDef {
     L('gedaechtniskirche', 112, 137, 0, 13, 5, 2, { name: 'Kaiser-Wilhelm-Gedächtniskirche', cut: LOW }),
     L('romanischescafe', 132, 141, 0, 5, 4.5, 1, { name: 'Romanisches Café', cut: LOW }),
     // The KaDeWe stands south of the Tauentzien (between the camera and the street): a roofless Lichthof, doors to the street.
-    LW('kadewe', KDW.x, KDW.z, 0, 23, 16, 1, { name: 'KaDeWe' }),
+    LW('kadewe', KDW.x, KDW.z, 0, 23, 16, 1, { name: 'KaDeWe', cut: { ...LOW, room: { hx: 22, hz: 15 } } }),
     L('wittenbergplatz', 177, 198, 0, 4, 8, 1, { name: 'U Wittenbergplatz' }),
     // Zone 1. Cinemas, cafés and theatres along the Ku'damm and the Kantstraße; the opera on the Bismarckstraße.
     L('gloriapalast', 90, 148, 0, 5.5, 3.5, 1, { name: 'Gloria-Palast', cut: LOW }),
@@ -539,6 +539,7 @@ export function charlottenburgMap(scale = 1): MapDef {
     landmarks,
     encounters,
     zones,
+    cutStreets: true,
     rail: null,
     hills: [],
     terraces,

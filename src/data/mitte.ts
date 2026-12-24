@@ -201,7 +201,7 @@ export function mitteMap(scale = 1): MapDef {
     // Zone 2. The Siegessäule on the island of the Großer Stern.
     L('siegessaeule', ST.x, ST.z, 0, 4.5, 4.5, 0, { name: 'Siegessäule' }),
     // Zone 3. The Sony Center: a ring of blocks with gaps around the forum (`SONY_PARTS`), the stage in the forum.
-    L('sony', -62, 85, 0, 29, 29, 1, { name: 'Sony Center' }),
+    L('sony', -62, 85, 0, 29, 29, 1, { name: 'Sony Center', cut: { ...LOW, room: { r: 18.5 } } }),
     L('stage', -62, 69.5, 0, 6, 2.5, 0, { name: 'Soundsystem' }),
     // Step 7: two glass towers fill the Potsdamer Platz core (north of the Leipziger Platz, at the canal).
     L('glasbau', 11, 76, 0, 9, 6, 1.5, { name: 'Beisheim Center', variant: 0, cut: LOW }),
@@ -272,6 +272,7 @@ export function mitteMap(scale = 1): MapDef {
     landmarks,
     encounters,
     zones,
+    cutStreets: true,
     rail: null,
     hills: [],
     terraces: [],

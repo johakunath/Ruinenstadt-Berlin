@@ -21,7 +21,7 @@ import { sandbagGeo } from './sandbag';
 import { BufferAttribute, BufferGeometry, CylinderGeometry, Matrix4, SphereGeometry, Vector3, type Material } from 'three';
 import { OPEN_PARTS, type Landmark, type LandmarkKind, type MapDef, type Pt, type Terrace, type Wall, WALL_KIND } from '../data/map';
 import { Rng } from '../sim/math';
-import { buildArches, buildStadtbahn } from './alex-world';
+import { buildArches, buildStadtbahn, type RailCut } from './alex-world';
 import { frustum, pane, sub, type RGB } from './landmarks';
 import { lm as lmShared, type ChunkBuilder, type MapMats } from './map-world';
 import type { LitMaterial } from './materials';
@@ -1189,9 +1189,9 @@ function buildPlatform(chunkOf: (x: number, z: number) => ChunkBuilder, t: Terra
  * M16 hook from `buildMapWorld` (only on Charlottenburg): the brick Stadtbahn and its street arches, the
  * Bahnhof Zoo platform, maze hedges and iron fences. Walls without `kind` (the Berlin Wall) stay Xhain's.
  */
-export function buildCharlottenburgWorld(m: MapDef, chunkOf: (x: number, z: number) => ChunkBuilder, ground: (x: number, z: number) => number, cutOf?: (l: Landmark) => { id: number; h: number } | undefined): void {
+export function buildCharlottenburgWorld(m: MapDef, chunkOf: (x: number, z: number) => ChunkBuilder, ground: (x: number, z: number) => number, cutOf?: (l: Landmark) => { id: number; h: number } | undefined, railCut?: RailCut): void {
   const runs = (m.viaducts ?? []).filter((v) => v.kind === 'stadtbahn');
-  for (const v of runs) buildStadtbahn(chunkOf, v, true);
+  for (const v of runs) buildStadtbahn(chunkOf, v, true, railCut);
   // Arch decks over the streets; the gap that holds the platform spans only from the run end to the deck.
   const deck = m.terraces.find((t) => t.platform);
   const ends: Array<[Pt, Pt]> = [];
@@ -1204,7 +1204,7 @@ export function buildCharlottenburgWorld(m: MapDef, chunkOf: (x: number, z: numb
     }
     ends.push([a, c]);
   }
-  buildArches(chunkOf, m, ends, [[0.42, 0.4, 0.38], [0.42, 0.4, 0.38]]);
+  buildArches(chunkOf, m, ends, [[0.42, 0.4, 0.38], [0.42, 0.4, 0.38]], railCut);
   if (deck) buildPlatform(chunkOf, deck);
   for (const w of m.walls ?? []) {
     if (w.kind === 'hedge') buildHedge(chunkOf, ground, w);

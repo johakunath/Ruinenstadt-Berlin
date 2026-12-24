@@ -51,6 +51,7 @@ What is in the game now. Updated 2026-12-23. Next work: `docs/migration.md` › 
 - Oil drums, construction boards, road blocks, fences, benches, bollards and camp fires have new models (K4). Collapsed houses at the map edge show their rubble slope; before, bricks floated in front of the wall.
 - Grass and mud grow in irregular patches instead of diagonal streaks, the green strip on the Ku'damm and three other avenues has real grass, and park paths have trodden edges (K5).
 - Behind the big buildings of Mitte, Charlottenburg, Alexanderplatz, Wedding and Xhain you see the hero and the ground: they are cut open at 2 m while she is behind them. The tram on the Dammbrücke is a real wreck, and the S-Bahn runs on gravel and sleepers (K6).
+- The same now works on every map for ordinary houses, the S-Bahn viaducts (you look into the arches), the Sony Center with its passages, the KaDeWe and the station Marx-Engels-Platz (K7).
 
 ## 2026-12-01
 

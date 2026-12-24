@@ -6,7 +6,7 @@ Sixth part of the graphics pass (Johannes, 2026-12-23), after K5.
 |---|---|
 | Large landmarks on Alexanderplatz, in Mitte, Charlottenburg, Wedding and Xhain open while the hero is behind them (V1 B engine, rooms of K3), cut at 2 m. Before, a wall or a black area filled the screen there | `cut: LOW` in the map data |
 | Gates (Brandenburger Tor, Beamtentor) keep their passages when cut; the Alexanderplatz station opens together with the track deck over the street | `openCaps` in `src/render/landmarks.ts`, `buildArches` in `src/render/alex-world.ts` |
-| The Hochzeitspalast hall opens from the yard only (`outside`), its walls stay up during the boss fight inside | `src/data/cut.ts`, `src/data/wedding.ts` |
+| The Hochzeitspalast hall opens from the yard only (`room`), its walls stay up during the boss fight inside | `src/data/cut.ts`, `src/data/wedding.ts` |
 | Facade lights of a cut landmark go with its top. Before, a flagged building lost all light above the cut height even while whole (Marmorhaus) | `lightLandmarks` in `src/render/charlottenburg-lights.ts` |
 | Tram on the Dammbrücke as a wreck: broken windscreen, seats, doors, bellows, pantograph, ivy, a lantern inside | `src/render/tram-wreck.ts` |
 | S-Bahn tracks with ballast, sleepers, conductor rail and weeds; the Köpenick embankment has brick piers and a coping | `src/render/rail-track.ts` |
@@ -23,4 +23,4 @@ Still closed on purpose: `src/render/landmark-cut.test.ts` names them (icons, op
 
 Next: row 82 in `docs/tasks/pt-hardware-checks.md`.
 
-Open for Johannes: ordinary houses hide streets too. Köpenick already opens them (`cutStreets`, P42); the other maps do not.
+Continued in K7 (`docs/tasks/k7-clear-streets.md`): houses, viaducts, Sony Center, KaDeWe.

@@ -51,8 +51,9 @@ export function split(len: number, size: number, rng: Rng): number[] {
 /**
  * `home`: rooms of a dwelling with furniture. `hall`: a landmark, large halls with column stumps and rubble. `plain`:
  * a landmark with its own ceiling right below the cut (Schloss, Müggelturm, Bethanien): only the stone floor on it.
+ * `vault`: the inside of an S-Bahn arch, brick walls, trodden earth, crates and fallen bricks (K7).
  */
-export type RoomKind = 'home' | 'hall' | 'plain';
+export type RoomKind = 'home' | 'hall' | 'plain' | 'vault';
 
 /** Convex polygon (positive area) moved inward by `d`. */
 function inset(poly: readonly Pt[], d: number): Pt[] {
@@ -113,7 +114,7 @@ export function cutRooms(poly: readonly Pt[], y: number, seed: number, style: Li
   /** An upright wall face from (a, b) to (a2, b2), seen from its left. */
   const face = (a: number, b: number, a2: number, b2: number, c: RGB, top = y): void => {
     const l = Math.hypot(a2 - a, b2 - b), da = (a2 - a) / l, db = (b2 - b) / l;
-    of('stucco').quad([at(a, h0, b), at(a2, h0, b2), at(a2, top, b2), at(a, top, b)], [eu[0] * -db + ev[0] * da, 0, eu[1] * -db + ev[1] * da], c, [0, 0, l * 0.5, (top - h0) * 0.5], 0.45);
+    of(kind === 'vault' ? 'brick' : 'stucco').quad([at(a, h0, b), at(a2, h0, b2), at(a2, top, b2), at(a, top, b)], [eu[0] * -db + ev[0] * da, 0, eu[1] * -db + ev[1] * da], c, [0, 0, l * 0.5, (top - h0) * 0.5], 0.45);
   };
   /** Any geometry standing on the floor at (a, b). */
   const solid = (m: LidMat, g: BufferGeometry, a: number, b: number, c: RGB): void => {
@@ -142,11 +143,22 @@ export function cutRooms(poly: readonly Pt[], y: number, seed: number, style: Li
     // Room between the partition walls; the outer ones end at the outer wall.
     const a0 = t + as[i - 1]! + (i > 1 ? w : 0), a1 = t + as[i]! - (i < as.length - 1 ? w : 0), b0 = t + bs[j - 1]! + (j > 1 ? w : 0), b1 = t + bs[j]! - (j < bs.length - 1 ? w : 0);
     const ra = a1 - a0, rb = b1 - b0, lit = kind === 'home' && rng.next() < 0.16, paper = rng.pick(WALLPAPER), g = rng.range(0.75, 1) * (lit ? 1.5 : 1);
-    const c: RGB = lit ? [paper[0] * g * 1.3, paper[1] * g, paper[2] * g * 0.65] : [paper[0] * g, paper[1] * g, paper[2] * g];
+    const c: RGB = kind === 'vault' ? [0.8 * g, 0.62 * g, 0.55 * g] : lit ? [paper[0] * g * 1.3, paper[1] * g, paper[2] * g * 0.65] : [paper[0] * g, paper[1] * g, paper[2] * g];
     const tiles = kind !== 'home' || rng.next() < 0.25, f = rng.range(0.5, 0.72) * (lit ? 1.6 : 1);
-    flat(tiles ? 'stucco' : 'wood', a0, a1, b0, b1, h0, tiles ? [f * 0.55, f * 0.6, f * 0.58] : lit ? [f * 1.2, f * 0.9, f * 0.6] : [f, f * 0.88, f * 0.76]);
+    flat(tiles ? 'stucco' : 'wood', a0, a1, b0, b1, h0, kind === 'vault' ? [f * 0.5, f * 0.44, f * 0.37] : tiles ? [f * 0.55, f * 0.6, f * 0.58] : lit ? [f * 1.2, f * 0.9, f * 0.6] : [f, f * 0.88, f * 0.76]);
     if (kind !== 'plain') { face(a0, b0, a1, b0, c); face(a1, b0, a1, b1, c); face(a1, b1, a0, b1, c); face(a0, b1, a0, b0, c); }
     if (Math.min(ra, rb) < 1.6) continue;
+    if (kind === 'vault') {
+      // Crates along a wall, a heap of bricks from the vault.
+      for (let k = 0, x = a0 + 0.6; k < 4 && x < a1 - 0.6; k++, x += rng.range(0.9, 2.2)) {
+        const q = rng.range(0.55, 0.85), v = rng.range(0.55, 0.85);
+        box('wood', x, b0 + 0.5, q, q * 0.8, q * 0.7, [v, v * 0.82, v * 0.62]);
+        if (rng.next() < 0.35) box('wood', x + 0.05, b0 + 0.5, q * 0.7, q * 0.6, q * 0.5, [v * 0.9, v * 0.72, v * 0.55], q * 0.7);
+      }
+      const ha = a0 + ra * rng.range(0.35, 0.65), hb = b0 + rb * rng.range(0.45, 0.7);
+      for (const part of rubbleHeap(Math.min(1.3, Math.min(ra, rb) * 0.17), Math.floor(rng.next() * 1e6))) if (part.mat !== 'iron') solid(part.mat, part.geo.clone().applyMatrix4(part.m), ha, hb, part.tint);
+      continue;
+    }
     if (kind !== 'home') {
       // Stone flags, light and dark; some are gone.
       const na = Math.round(ra / 1.15), nb = Math.round(rb / 1.15);
@@ -159,11 +171,12 @@ export function cutRooms(poly: readonly Pt[], y: number, seed: number, style: Li
       const along = ra > rb, run = along ? ra : rb, across = along ? rb : ra;
       if (across > 5) for (let k = 1; k * 3 < run; k++) for (const e of [1.5, across - 1.5]) {
         const h = deep - (rng.next() < 0.4 ? rng.range(0.2, 0.7) : 0.01), ca = a0 + (along ? k * 3 : e), cb = b0 + (along ? e : k * 3);
-        solid('stucco', new CylinderGeometry(0.42, 0.46, 0.16, 12).translate(0, 0.08, 0), ca, cb, [0.72, 0.69, 0.62]);
-        solid('stucco', new CylinderGeometry(0.3, 0.32, h, 12).translate(0, h / 2, 0), ca, cb, [0.92, 0.88, 0.8]);
+        solid('stucco', new BoxGeometry(0.86, 0.16, 0.86).translate(0, 0.08, 0), ca, cb, [0.72, 0.69, 0.62]);
+        solid('stucco', new CylinderGeometry(0.3, 0.32, h, 8).translate(0, h / 2, 0), ca, cb, [0.92, 0.88, 0.8]);
       }
       const heap = Math.min(1.5, across * 0.16), ha = a0 + ra * rng.range(0.3, 0.7), hb = b0 + rb * rng.range(0.3, 0.7);
-      for (const part of rubbleHeap(heap, Math.floor(rng.next() * 1e6))) if (part.mat !== 'iron') solid(part.mat, part.geo.clone().applyMatrix4(part.m), ha, hb, part.tint);
+      if ((i + j) % 2) continue;
+      for (const part of rubbleHeap(heap, Math.floor(rng.next() * 1e6), 0.6)) if (part.mat !== 'iron') solid(part.mat, part.geo.clone().applyMatrix4(part.m), ha, hb, part.tint);
       continue;
     }
     // Along the far wall (small b or large b does not matter from above): bed and cupboard, table, tiled stove, rug, rubble.

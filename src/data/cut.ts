@@ -16,10 +16,13 @@ export const CUT = { floor: 4.3, yard: 1.2, reach: 20, pad: 2, leave: 0.75, minH
 export const STOREY = { ground: 4.3, floor: 3.5, parapet: 0.7, house: 3.4, houseFloor: 2.9 } as const;
 /** Landmark part ids start here (lot parts are lot indices). */
 export const LANDMARK_PART = 1_000_000;
+/** Pieces of the brick S-Bahn viaducts (`railPieces`) start here. */
+export const RAIL_PART = 2_000_000;
 
-export interface CutZone { name: string; poly: Pt[]; h: number; parts: number[] }
-/** `index` into `lots` or `m.landmarks`; `h` = lowest cut height of its zones (above the object's base). */
-export interface CutPart { id: number; kind: 'lot' | 'landmark'; index: number; h: number }
+/** `room`: hall inside the zone where the walls stay up. */
+export interface CutZone { name: string; poly: Pt[]; h: number; parts: number[]; room?: Pt[] }
+/** `index` into `lots`, `m.landmarks` or `railPieces(m)`; `h` = lowest cut height of its zones (above the object's base). */
+export interface CutPart { id: number; kind: 'lot' | 'landmark' | 'rail'; index: number; h: number }
 export interface CutPlan { zones: CutZone[]; parts: CutPart[] }
 
 /** A rotated rectangle in the lot frame (a along (cos rot, -sin rot), b along (sin rot, cos rot)). */
@@ -105,12 +108,11 @@ export function cutPlan(m: MapDef, lots: readonly Lot[], opts: { off?: boolean; 
   // Landmarks: footprint widened by `pad`, swept north (away from the camera) by `reach`.
   m.landmarks.forEach((l, i) => {
     if (!l.cut) return;
-    // `outside`: only the strip north of its rear edge, so its walls stay up while one is in it.
-    const foot = l.cut.outside
-      ? rectPoly({ x: l.x, z: l.z, rot: l.rot, hw: l.hx, hd: l.hz }).sort((a, b) => a[1] - b[1]).slice(0, 2)
-      : rectPoly({ x: l.x, z: l.z, rot: l.rot, hw: l.hx + CUT.pad, hd: l.hz + CUT.pad });
+    const foot = rectPoly({ x: l.x, z: l.z, rot: l.rot, hw: l.hx + CUT.pad, hd: l.hz + CUT.pad });
     const reach = l.cut.reach ?? CUT.reach;
     const zone: CutZone = { name: l.name ?? l.kind, poly: hull([...foot, ...foot.map(([x, z]): Pt => [x, z - reach])]), h: l.cut.h ?? CUT.floor, parts: [] };
+    const room = l.cut.room;
+    if (room) zone.room = 'r' in room ? Array.from({ length: 16 }, (_, k): Pt => [l.x + room.r * Math.cos((k * Math.PI) / 8), l.z + room.r * Math.sin((k * Math.PI) / 8)]) : rectPoly({ x: l.x, z: l.z, rot: l.rot, hw: room.hx, hd: room.hz });
     flag(zone, LANDMARK_PART + i, 'landmark', i);
     zones.push(zone);
   });
@@ -143,8 +145,34 @@ export function cutPlan(m: MapDef, lots: readonly Lot[], opts: { off?: boolean; 
     for (const n of near) if ((hidden.get(n.i) ?? 0) >= CUT.minHidden) flag(zone, n.i, 'lot', n.i);
     zones.push(zone);
   });
+  if (m.cutStreets) railPieces(m).forEach((p, i) => {
+    const len = Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1]);
+    const foot = rectPoly({ x: (p.a[0] + p.b[0]) / 2, z: (p.a[1] + p.b[1]) / 2, rot: Math.atan2(p.b[0] - p.a[0], p.b[1] - p.a[1]), hw: p.width / 2 + 0.5, hd: len / 2 + RAIL.side });
+    const reach = (p.h + 1.3) / Math.tan(VIEW.pitch * DEG), zone: CutZone = { name: `rail ${i}`, poly: hull([...foot, ...foot.map(([x, z]): Pt => [x, z - reach])]), h: RAIL.h, parts: [] };
+    flag(zone, RAIL_PART + i, 'rail', i);
+    zones.push(zone);
+  });
   if (m.cutStreets) streetFronts(m, lots, buildings, (zone, i) => { flag(zone, i, 'lot', i); zones.push(zone); });
   return { zones, parts: [...parts.values()] };
+}
+
+/** Viaducts: cut height, longest piece, and how far a piece opens before the hero stands behind it. */
+const RAIL = { h: 2, piece: 24, side: 8 } as const;
+
+export interface RailPiece { a: Pt; b: Pt; width: number; h: number }
+
+/** The brick S-Bahn viaducts in pieces of about 24 m, with the decks over the streets between two runs. */
+export function railPieces(m: MapDef): RailPiece[] {
+  const runs = (m.viaducts ?? []).filter((v) => v.kind === 'stadtbahn'), out: RailPiece[] = [];
+  runs.forEach((v, r) => {
+    const pts = r > 0 ? [runs[r - 1]!.pts.at(-1)!, ...v.pts] : v.pts;
+    for (let i = 1; i < pts.length; i++) {
+      const [ax, az] = pts[i - 1]!, [bx, bz] = pts[i]!, n = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az) / RAIL.piece));
+      const at = (t: number): Pt => [ax + (bx - ax) * t, az + (bz - az) * t];
+      for (let k = 0; k < n; k++) out.push({ a: at(k / n), b: at((k + 1) / n), width: v.width, h: v.h });
+    }
+  });
+  return out;
 }
 
 /** A street-front body must rise this far above its cut (a shop parapet alone is not worth a cut). */
@@ -218,6 +246,7 @@ function edgeDist(poly: readonly Pt[], x: number, z: number): number {
 
 /** Inside the zone: on. Once on, it stays on until the hero is more than `leave` outside (no flicker). */
 export function cutActive(zone: CutZone, x: number, z: number, was: boolean): boolean {
+  if (zone.room && inPoly(zone.room, x, z)) return was && edgeDist(zone.room, x, z) <= CUT.leave;
   if (inPoly(zone.poly, x, z)) return true;
   return was && edgeDist(zone.poly, x, z) <= CUT.leave;
 }

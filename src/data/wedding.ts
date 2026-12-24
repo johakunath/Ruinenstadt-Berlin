@@ -246,7 +246,7 @@ export function weddingMap(scale = 1): MapDef {
     return { kind: 'spati', x: at.x, z: at.z, rot: at.rot, hx: 5.5 * c + 4 * sn, hz: 5.5 * sn + 4 * c, clear: 2, name };
   };
   const beamtentor = LW('beamtentor', BT.x, BT.z, 90 * DEG, BEAMTENTOR.half + BEAMTENTOR.tower.hx * 2, BEAMTENTOR.tower.hz, 0.5, { name: 'Beamtentor', cut: LOW });
-  const halle = LW('maschinenhalle', HALL.x, HALL.z, 0, HALLE.hx, HALLE.hz, 0.5, { name: 'Hochzeitspalast', cut: { ...LOW, outside: true } });
+  const halle = LW('maschinenhalle', HALL.x, HALL.z, 0, HALLE.hx, HALLE.hz, 0.5, { name: 'Hochzeitspalast', cut: { ...LOW, room: { hx: HALLE.hx - 1, hz: HALLE.hz - 1 } } });
   const landmarks: Landmark[] = [
     // Zone 0. The start beside the U-Bahn entrance on the square's tip; the church as a backdrop on the square;
     // the invented Neubau with crane and banner west of the Müllerstraße; the pub closing the Nettelbeckplatz.
@@ -488,6 +488,7 @@ export function weddingMap(scale = 1): MapDef {
     landmarks,
     encounters,
     zones,
+    cutStreets: true,
     rail: null,
     hills: [{ name: 'Humboldthöhe', x: 208 * s, z: 8 * s, r: HOEHE.r, slope: HOEHE.slope * s, h: HOEHE.h } satisfies Hill],
     terraces: [],

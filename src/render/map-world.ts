@@ -21,9 +21,9 @@ import { type Batch, BatchSet } from './batch';
 import { layTrack } from './rail-track';
 import { cutRooms, type LidStyle, type RoomKind } from './cut-rooms';
 import { Cutaway } from './cutaway';
-import { type CutPart, cutPlan, lotBodies, rectPoly } from '../data/cut';
+import { type CutPart, cutPlan, lotBodies, railPieces, rectPoly } from '../data/cut';
 import { buildXhainWorld, XHAIN_KINDS } from './xhain-world';
-import { ALEX_KINDS, buildAlexLandmark, buildAlexPlatte, buildArches, buildStadtbahn, buildStrausberger, dressAlexEdge, dressAlexLots } from './alex-world';
+import { ALEX_KINDS, buildAlexLandmark, buildAlexPlatte, buildArches, buildStadtbahn, buildStrausberger, dressAlexEdge, dressAlexLots, type RailCut } from './alex-world';
 import { ALEX_TEXTURES, loadPosters, paintAlexAtlas, paintPosterFallback } from './alex-paint';
 import { ALEX_STONE_URL, type AlexStone, alexStoneBoxGeo, alexStoneGeo, paintAlexStoneAtlas } from './alex-stone';
 import { buildMinistryLot } from './mitte-zones';
@@ -342,8 +342,16 @@ export function buildMapWorld(materials: Materials, m: MapDef, lots: Lot[], prop
   const lotCut = new Map<number, CutPart>(), landmarkCut = new Map<Landmark, CutPart>();
   for (const p of plan.parts) {
     if (p.kind === 'lot') lotCut.set(p.index, p);
-    else landmarkCut.set(m.landmarks[p.index]!, p);
+    else if (p.kind === 'landmark') landmarkCut.set(m.landmarks[p.index]!, p);
   }
+  // The viaduct piece at a point of the line; under a station it opens together with the hall.
+  const pieces = railPieces(m), railCuts = plan.parts.filter((p) => p.kind === 'rail');
+  const railCut: RailCut = (x, z) => {
+    const station = m.landmarks.find((l) => l.walkUnder && l.cut && Math.hypot(l.x - x, l.z - z) < l.hz);
+    if (station) return landmarkCut.get(station);
+    const dist = (p: CutPart): number => lineDist([pieces[p.index]!.a, pieces[p.index]!.b], x, z);
+    return railCuts.reduce<CutPart | undefined>((best, p) => (!best || dist(p) < dist(best) ? p : best), undefined);
+  };
   const group = new Group();
   group.name = m.id;
   const chunks = new Map<string, ChunkBuilder>();
@@ -479,16 +487,16 @@ export function buildMapWorld(materials: Materials, m: MapDef, lots: Lot[], prop
   buildXhainWorld(materials, m, lots, mats, chunkOf, (x, z) => surfaceAt(m, x, z), (l) => landmarkCut.get(l), (l) => lotCutAt.get(l));
   // M15 Alexanderplatz: the brick Stadtbahn with open arches (Xhain draws only its U1 Hochbahn).
   if (m.id === 'alex') {
-    for (const v of railRuns) buildStadtbahn(chunkOf, v);
-    buildArches(chunkOf, m, undefined, undefined, (x, z) => { const l = m.landmarks.find((k) => k.walkUnder && k.cut && Math.hypot(k.x - x, k.z - z) < k.hz); return l && landmarkCut.get(l); });
+    for (const v of railRuns) buildStadtbahn(chunkOf, v, false, railCut);
+    buildArches(chunkOf, m, undefined, undefined, railCut);
     dressAlexLots(chunkOf, lots, (x, z) => surfaceAt(m, x, z), (l) => lotCutAt.get(l));
     dressAlexEdge(chunkOf, props, (x, z) => surfaceAt(m, x, z));
     buildStrausberger(chunkOf, m);
   }
   // M16 Charlottenburg: the brick Stadtbahn, the Bahnhof Zoo platform, hedges and fences (`charlottenburg-world.ts`).
-  if (m.id === 'charlottenburg') buildCharlottenburgWorld(m, chunkOf, (x, z) => surfaceAt(m, x, z), (l) => landmarkCut.get(l));
+  if (m.id === 'charlottenburg') buildCharlottenburgWorld(m, chunkOf, (x, z) => surfaceAt(m, x, z), (l) => landmarkCut.get(l), railCut);
   // M18 Wedding: the plain brick Ringbahn, fences and brick walls, look A dressing (`wedding-world.ts`).
-  if (m.id === 'wedding') buildWeddingWorld(m, lots, props, chunkOf, (x, z) => surfaceAt(m, x, z), (l) => landmarkCut.get(l));
+  if (m.id === 'wedding') buildWeddingWorld(m, lots, props, chunkOf, (x, z) => surfaceAt(m, x, z), (l) => landmarkCut.get(l), railCut);
   // M15 Mitte: neon street dressing (`mitte-world.ts`).
   if (mats.mitte) buildMitteWorld(m, lots, props, mats.mitte, mats, wet, chunkOf, (x, z) => surfaceAt(m, x, z), (l) => lotCutAt.get(l));
   if (m.tunnel) {
