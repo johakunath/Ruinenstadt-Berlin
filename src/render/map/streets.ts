@@ -1,5 +1,6 @@
 // Street ribbons with round joints, street profiles and world-space UV helpers.
 
+import { valueNoise } from './patch-noise';
 import { BufferGeometry, type Material, Matrix4, PlaneGeometry, RingGeometry, Vector3 } from 'three';
 import { isWater, lineDist, type MapDef, onBridge, type Pt, type Street, streetDist } from '../../data/map';
 import { BatchSet } from '../batch';
@@ -49,6 +50,11 @@ function litterCell(cu: number, cv: number): BufferGeometry {
 }
 const LEAVES = litterCell(1, 1), TRASH = litterCell(0, 0);
 
+/** How far (m) the edge of a path bulges out at a point of its ideal edge line. */
+function pathEdge(x: number, z: number): number {
+  return (valueNoise(x * 0.75 + 5, z * 0.75) - 0.5) * 0.9 + (valueNoise(x * 2.3, z * 2.3 + 17) - 0.5) * 0.3;
+}
+
 /** Street ribbons with round joints; world-space UVs keep the texture seamless. */
 export function buildStreets(m: MapDef, mats: MapMats, chunkOf: (x: number, z: number) => ChunkBuilder): void {
   // Ground under a street point: the bridge deck top on bridges (not ferries), else the ground surface.
@@ -86,13 +92,19 @@ export function buildStreets(m: MapDef, mats: MapMats, chunkOf: (x: number, z: n
         const b = chunkOf((x0 + x1) / 2, (z0 + z1) / 2);
         const batch = b.solid.of(mat);
         // Point on the piece: u along (0..1), w across (-1..1).
-        const at = (u: number, w: number): Vector3 => v(x0 + (x1 - x0) * u + nx * w, z0 + (z1 - z0) * u + nz * w);
+        const at = (u: number, w: number): Vector3 => {
+          const x = x0 + (x1 - x0) * u + nx * w, z = z0 + (z1 - z0) * u + nz * w;
+          // A trodden path has no straight edge.
+          if (s.kind !== 'path' || Math.abs(w) < 1) return v(x, z);
+          const k = pathEdge(x, z) / (s.width / 2);
+          return v(x + nx * w * k, z + nz * w * k);
+        };
         // On curved ground one flat quad cuts through the slope (playtest 2026-11-17): where its
         // middle or an edge leaves the ground by more than 1.5 cm, lay it in cells of about a meter.
         const c00 = at(0, -1), c01 = at(0, 1), c11 = at(1, 1), c10 = at(1, -1);
         const flatY = (u: number, w: number): number => { const k = (w + 1) / 2; return (c00.y * (1 - k) + c01.y * k) * (1 - u) + (c10.y * (1 - k) + c11.y * k) * u; };
         const bent = ([[0.5, 0], [0.5, -1], [0.5, 1], [0, 0], [1, 0], [0.25, -0.5], [0.75, 0.5]] as const).some(([u, w]) => Math.abs(at(u, w).y - flatY(u, w)) > 0.015);
-        const nu = bent ? Math.max(1, Math.ceil((t1 - t0) / 1)) : 1;
+        const nu = s.kind === 'path' ? Math.ceil((t1 - t0) / 0.6) : bent ? Math.max(1, Math.ceil((t1 - t0) / 1)) : 1;
         // Across: the carriageway in the middle and a dark, dirty gutter along each kerb.
         const g = s.kind === 'path' ? 0 : Math.min(0.4, (2 * GUTTER) / s.width);
         const inner = bent ? Math.max(1, Math.ceil(s.width / 1)) : 1;
@@ -140,9 +152,13 @@ export function buildStreets(m: MapDef, mats: MapMats, chunkOf: (x: number, z: n
       // Normals follow the slope like the ribbons' (Codex review, PR 116), or the disc shows as a lit patch.
       const disc = (cx: number, cz: number): void => {
         const r = s.width / 2;
-        const g = new RingGeometry(0, r, 20, Math.max(1, Math.ceil(r)));
+        const g = new RingGeometry(0, r, s.kind === 'path' ? 32 : 20, Math.max(1, Math.ceil(r)));
         g.rotateX(-Math.PI / 2);
         const pos = g.getAttribute('position');
+        if (s.kind === 'path') for (let k = 0; k < pos.count; k++) {
+          const x = pos.getX(k), z = pos.getZ(k), d = Math.hypot(x, z);
+          if (d > r - 0.01) { const f = 1 + pathEdge(cx + x, cz + z) / r; pos.setX(k, x * f); pos.setZ(k, z * f); }
+        }
         for (let k = 0; k < pos.count; k++) pos.setY(k, ground(cx + pos.getX(k), cz + pos.getZ(k)) + y + 0.001);
         g.computeVertexNormals();
         worldUv(g, cx, cz, 4);

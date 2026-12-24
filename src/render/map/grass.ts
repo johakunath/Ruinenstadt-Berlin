@@ -3,7 +3,8 @@
 // `WIND` and bend away from the hero. Render only. Qualität has all, Ausgewogen fewer, Leistung none
 // (decoration without a collider may differ per level, Q1).
 import { BufferAttribute, DoubleSide, type Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshLambertMaterial, Sphere, Vector3 } from 'three';
-import type { MapDef } from '../../data/map';
+import { isWater, lineDist, type MapDef, onBridge } from '../../data/map';
+import { TRAM_RAILS } from '../tram-rails';
 import { Rng } from '../../sim/math';
 import { FX_LAYER } from '../layers';
 import type { Profile } from '../profile';
@@ -89,28 +90,48 @@ void main() {`)
 }
 
 /** Tufts of one chunk: x, y, z, width and turn, height, dryness. Deterministic per chunk. */
-export function grassSpots(m: MapDef, field: GrassField, free: (x: number, z: number, pad: number) => boolean, cx: number, cz: number, density: number): { spot: number[]; look: number[] } {
+export function grassSpots(m: MapDef, field: GrassField, free: (x: number, z: number, pad: number) => boolean, cx: number, cz: number, density: number, track: ((x: number, z: number) => boolean) | null = null): { spot: number[]; look: number[] } {
   const spot: number[] = [], look: number[] = [];
   const rng = new Rng((m.seed * 73 + cx * 193 + cz * 389) >>> 0);
   const n = Math.round(CHUNK * CHUNK * density);
   for (let i = 0; i < n; i++) {
     const x = cx + rng.next() * CHUNK, z = cz + rng.next() * CHUNK, roll = rng.next(), a = rng.next(), b = rng.next(), c = rng.next();
-    const share = field.at(x, z);
-    if (share < 0.3 || roll > (share - 0.2) * 1.5 || !free(x, z, 0.1)) continue;
+    // The Allee track is planted like a lawn; streets are never `free`.
+    const lawn = track !== null && track(x, z), share = lawn ? 0.75 : field.at(x, z);
+    if (share < 0.3 || roll > (share - 0.2) * 1.5 || (!lawn && !free(x, z, 0.1))) continue;
     const meadow = 0.5 + 0.5 * Math.sin(x * 0.19 + Math.sin(z * 0.13) * 2.1) * Math.cos(z * 0.17);
-    spot.push(x, surfaceAt(m, x, z) - 0.01, z, 0.75 + 0.6 * a);
+    spot.push(x, surfaceAt(m, x, z) + (lawn ? TRACK_TOP : -0.01), z, 0.75 + 0.6 * a);
     look.push(b * Math.PI * 2, (0.2 + 0.24 * a) * (0.65 + 0.9 * meadow), Math.min(1, 0.65 * c + 0.35 * (1 - meadow)));
   }
   return { spot, look };
 }
 
+/** Half width of the planted strip of an `allee` track (its slab is 5.2 m wide), and its top above the street. */
+const TRACK_HALF = 2.35, TRACK_TOP = 0.09;
+
+/** Test for the grass track in the middle of the Allee streets, off the rails and open at junctions; null: this map has none. */
+export function trackGrass(m: MapDef): ((x: number, z: number) => boolean) | null {
+  const tracks = m.streets.filter(s => s.profile === 'allee');
+  if (!tracks.length) return null;
+  return (x, z) => {
+    for (const s of tracks) {
+      const d = lineDist(s.pts, x, z);
+      if (d > TRACK_HALF) continue;
+      if (s.tram && TRAM_RAILS.some(r => Math.abs(d - Math.abs(r.offset)) < 0.22)) return false;
+      if (onBridge(m, x, z, 1) || isWater(m, x, z)) return false;
+      return !m.streets.some(o => o !== s && lineDist(o.pts, x, z) < o.width / 2 + 0.3);
+    }
+    return false;
+  };
+}
+
 export function buildGrass(m: MapDef, field: GrassField, free: (x: number, z: number, pad: number) => boolean, profile: Profile, group: Group): void {
   const density = GRASS_DENSITY[profile.id];
   if (density <= 0) return;
-  const { pos, tip } = tuftGeometry(), position = new BufferAttribute(pos, 3), tips = new BufferAttribute(tip, 1);
+  const { pos, tip } = tuftGeometry(), position = new BufferAttribute(pos, 3), tips = new BufferAttribute(tip, 1), track = trackGrass(m);
   const mat = grassMaterial();
   for (let cz = m.bounds.minZ; cz < m.bounds.maxZ; cz += CHUNK) for (let cx = m.bounds.minX; cx < m.bounds.maxX; cx += CHUNK) {
-    const { spot, look } = grassSpots(m, field, free, cx, cz, density);
+    const { spot, look } = grassSpots(m, field, free, cx, cz, density, track);
     if (spot.length === 0) continue;
     const g = new InstancedBufferGeometry();
     g.setAttribute('position', position);

@@ -49,6 +49,7 @@ What is in the game now. Updated 2026-12-23. Next work: `docs/migration.md` › 
 - The world moves (K2): trees and bushes have real leaves, grass grows on every lawn, plants sway in gusts and bend away from the hero, leaves and newspaper blow over the streets. Fights have real flames, spark streaks and smoke; slams crack the ground, fire leaves soot; shrines carry a crystal in a shaft of light. Puddles mirror the clouds, fire barrels burn with real flames, and sandbags look like sacks. Maps load faster: building the level of Köpenick takes less than a third of the time.
 - Buildings that are cut open show rooms with furniture, landmarks show halls with columns and rubble (K3). Low roofs have felt, chimneys and aerials, and every Späti has a roof garden. Rubble consists of broken walls and bricks, street lamps are cast iron or wrecked in three ways, pavement slabs are cracked, sunken or missing, and hedges and thickets have leaves.
 - Oil drums, construction boards, road blocks, fences, benches, bollards and camp fires have new models (K4). Collapsed houses at the map edge show their rubble slope; before, bricks floated in front of the wall.
+- Grass and mud grow in irregular patches instead of diagonal streaks, the green strip on the Ku'damm and three other avenues has real grass, and park paths have trodden edges (K5).
 
 ## 2026-12-01
 

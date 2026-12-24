@@ -3,13 +3,14 @@
 import { BufferAttribute, BufferGeometry, Group, Mesh, PlaneGeometry, type Texture } from 'three';
 import { GROUND_STEP, meshSurface } from '../ground';
 import { onCampFloor } from '../../data/camp-map';
-import { areaAt, BED_Y, type GroundKind, heightAt, inPoly, inTunnel, isQuay, isWater, type MapDef, onBridge, onStair, streetDist, WATER_Y, wobble } from '../../data/map';
+import { areaAt, BED_Y, type GroundKind, heightAt, inPoly, inTunnel, isQuay, isWater, type MapDef, onBridge, onStair, streetDist, WATER_Y } from '../../data/map';
 import { type LitMaterial, Materials } from '../materials';
 import { loadGroundTexture } from '../ground-textures';
 import { paintGrass, paintLeafLitter, type PaintOptions, paintPaving } from '../paint';
 import type { RGB } from '../map-world';
 import { GrassField } from './grass';
 import type { MapMats } from './mats';
+import { patches } from './patch-noise';
 
 export const CHUNK = 32;
 /** Ground chunks: the multiple of the ground grid step nearest below CHUNK, so chunk edges stay on the grid `meshSurface` samples. */
@@ -89,12 +90,12 @@ export function groundSplat(m: MapDef, x: number, z: number, shore: boolean): [n
     for (let i = 0; i < 4; i++) w[i]! += k[i]! / 5;
   }
   // Overgrowth: grass takes over patches of paving.
-  const grow = Math.min(1, Math.max(0, wobble(x - 13, z + 29, 3.1) + 0.2) * 1.2);
+  const grow = Math.min(1, Math.max(0, patches(x - 13, z + 29) + 0.2) * 1.2);
   const take = w[2]! * grow * 0.8;
   w[2]! -= take;
   w[0]! += take;
   // Bare earth patches, worn verges along streets, mud on natural banks.
-  w[1]! += Math.max(0, wobble(x + 77, z - 31, 2.6) - 0.25) * 0.9;
+  w[1]! += Math.max(0, patches(x + 77, z - 31) - 0.25) * 0.9;
   if (shore) w[1]! += 0.7;
   const sd = streetDist(m, x, z).d;
   if (sd < 1.5 && w[0]! > 0.4) w[1]! += 0.35;
