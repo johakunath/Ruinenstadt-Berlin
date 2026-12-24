@@ -1,4 +1,5 @@
-// Synth recipes ported unchanged from 2D js/audio.js (FX, BELL, CLINK, KNOCK).
+// Synth recipes ported unchanged from 2D js/audio.js (FX, BELL, CLINK, KNOCK). Only heard while the recorded cues
+// (`rendered-effects.ts`) are not loaded.
 type Modes = readonly (readonly [number, number, number])[];
 export interface Layer {
   w: number; f: number; v: number; fe?: number; a?: number; s?: number; d?: number;
@@ -177,17 +178,6 @@ export class SoundEffects {
     });
     this.buffers.set(id, takes);
     return takes;
-  }
-  /** Stagger the pre-render work; cancelled when audio is disposed. */
-  prewarm(): () => void {
-    const ids = Object.keys(FX) as (keyof typeof FX)[];
-    let i = 0;
-    let timer: ReturnType<typeof setTimeout>;
-    const next = (): void => {
-      if (i < ids.length) { this.fxBuf(ids[i++]!); timer = setTimeout(next, 40); }
-    };
-    timer = setTimeout(next, 300);
-    return () => clearTimeout(timer);
   }
   play(id: SfxId, rarity = 0, pan = 0, volume = 1): void {
     const { ctx, master, reverb } = this.synth;

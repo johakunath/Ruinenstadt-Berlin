@@ -7,7 +7,7 @@ import type { Sim, SimEvent } from '../sim/types';
 import type { SpecialKind } from '../sim/threats';
 import { SoundEffects, Synth, type SfxId } from './sfx';
 import { Music, titleMusic, type MusicState } from './music';
-import { RenderedEffects, replacement, type CueId } from './rendered-effects';
+import { RenderedEffects, recorded, type CueId } from './rendered-effects';
 import { FX_INDEX } from './fx-index';
 import { BossVoices } from './voices';
 
@@ -26,8 +26,8 @@ const VOICE: Partial<Record<EnemyKind, SfxId>> = {
   hauptgericht: 'growlBrute', bauherr: 'growlKoloss', sultan: 'growlZeit',
 };
 /** M12c: specials with their own voice at the wind-up and the release (by special, then by kind). */
-// WP5 (2D): the Zünder's fuse hisses ('zap'), the Heuler wails and the horn sounds when the others are driven on.
-const WIND: Partial<Record<SpecialKind, SfxId>> = { leap: 'crackle', bass: 'growlBass', shove: 'growlTuer', grab: 'growlTuer', land: 'spin', fuse: 'zap', howl: 'growlHowl', pirouette: 'whirr', faust: 'creak', swap: 'shimmer', prism: 'prismRise' };
+// WP5 (2D): the Heuler wails and the horn sounds when the others are driven on.
+const WIND: Partial<Record<SpecialKind, SfxId>> = { leap: 'crackle', bass: 'growlBass', shove: 'growlTuer', grab: 'growlTuer', land: 'spin', howl: 'growlHowl', pirouette: 'whirr', faust: 'creak', swap: 'shimmer', prism: 'prismRise' };
 const GO: Partial<Record<SpecialKind, SfxId>> = { leap: 'dash', bass: 'thump', grab: 'dash', beat: 'tap', howl: 'horn', pirouette: 'dash', faust: 'crash' };
 
 const POWER_CUES: Record<PowerId, SfxId> = {
@@ -55,7 +55,6 @@ export class GameAudio {
   private musicEnabled = true;
   private eco = false;
   private room: GainNode | null = null;
-  private cancelPrewarm: (() => void) | null = null;
   private voices: BossVoices | null = null;
 
   /** A trusted pointer or keyboard event unlocks audio on browsers that require one. */
@@ -91,7 +90,6 @@ export class GameAudio {
     this.room = send; send.gain.value = this.eco ? 0 : 1;
     const synth = new Synth(this.ctx, this.master, send);
     this.effects = new SoundEffects(synth); this.effects.setEco(this.eco);
-    this.cancelPrewarm = this.effects.prewarm();
     this.rendered = new RenderedEffects(this.ctx, this.master);
     this.rendered.prepare('game');
     if (this.musicState.scene !== 'menu' && this.musicState.scene !== 'lager') this.rendered.prepare('bosses');
@@ -156,7 +154,7 @@ export class GameAudio {
     if (!this.rotorGain) {
       if (dist > 16) return;
       const g = this.ctx.createGain(), f = this.ctx.createBiquadFilter();
-      g.gain.value = 0; f.type = 'bandpass'; f.frequency.value = 1400; f.Q.value = .9;
+      g.gain.value = 0; f.type = 'lowpass'; f.frequency.value = 620; f.Q.value = .7;
       for (const hz of [196, 203]) { const o = this.ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = hz; o.connect(f); o.start(); }
       f.connect(g); g.connect(this.master); this.rotorGain = g;
     }
@@ -202,7 +200,7 @@ export class GameAudio {
   }
   play(id: SfxId, rarity = 0, pan = 0, volume = 1): void {
     if (this.volume <= 0) return;
-    const cue = replacement[id];
+    const cue = recorded(id);
     if (!cue || !this.rendered?.play(cue, pan, volume)) this.effects?.play(id, rarity, pan, volume);
   }
   private cue(id: CueId, fallback: SfxId, pan = 0, volume = 1, pitch = 1, rarity = 0): void {
@@ -298,10 +296,13 @@ export class GameAudio {
         if(event.phase==='wind'&&k==='summon'&&who==='conferencier'){this.play('drumroll',0,pan,volume);break;}
         if(event.phase==='go'&&k==='barrage'&&who==='conferencier'){this.play('applause',0,pan,volume);break;}
         if(event.phase==='go'&&k==='summon'&&who==='ringvater'){this.play('register',0,pan,volume);break;}
+        // A run-up scrapes and snorts, the Zünder's fuse burns: neither is the horn or the electric crackle.
+        if(event.phase==='wind'&&(k==='charge'||k==='lunge')){this.cue('charge','horn',pan,volume);break;}
+        if(event.phase==='wind'&&k==='fuse'){this.cue('fuse','zap',pan,volume);break;}
         if(event.phase==='wind'&&WIND[k]){this.play(WIND[k]!,0,pan,volume);break;}
         if(event.phase==='go'&&GO[k]){this.play(GO[k]!,0,pan,volume);if(k==='beat')this.play('thump',0,pan,volume*.5);break;}
         // M15: roots creak (2D 'wood'), the seed fan spits, the hour sectors and the hand ring the clock's bell, slabs grind.
-        if(event.phase==='wind')this.play(k==='roar'?'roar':k==='pounce'?'growlRaptor':k==='dive'?'growlCrow':k==='spit'||k==='fan'||k==='seeds'?'growlSpitter':k==='summon'||k==='charge'||k==='lunge'?'horn':k==='slam'||k==='stomp'||k==='bossSlam'||k==='tail'?'growlBrute':k==='molotov'?'swing':k==='roots'||k==='rootRing'?'wood':k==='sectors'||k==='hand'?'growlZeit':k==='key'?'growlUhr':k==='slabs'||k==='ring'?'growlKoloss':'growlBoss',0,pan,volume);
+        if(event.phase==='wind')this.play(k==='roar'?'roar':k==='pounce'?'growlRaptor':k==='dive'?'growlCrow':k==='spit'||k==='fan'||k==='seeds'?'growlSpitter':k==='summon'?'horn':k==='slam'||k==='stomp'||k==='bossSlam'||k==='tail'?'growlBrute':k==='molotov'?'sling':k==='roots'||k==='rootRing'?'wood':k==='sectors'||k==='hand'?'growlZeit':k==='key'?'growlUhr':k==='slabs'||k==='ring'?'growlKoloss':'growlBoss',0,pan,volume);
         else if(k==='pounce'||k==='dive'||k==='lunge'||k==='charge')this.play('dash',0,pan,volume);
         else if(k==='volley')this.play('sling',0,pan,volume);
         else if(k==='roar')this.play('boom',0,pan,volume*.7);
@@ -372,7 +373,7 @@ export class GameAudio {
   }
 
   dispose(): void {
-    this.cancelPrewarm?.(); this.music?.stop(); this.rendered?.dispose();
+    this.music?.stop(); this.rendered?.dispose();
     if (this.ctx) void this.ctx.close();
     this.ctx = null; this.master = null; this.effects = null; this.music = null; this.rotorGain = null;
     this.voices = null; this.rendered = null; this.ambienceGain = null; this.noise = null; this.room = null;

@@ -136,7 +136,7 @@ What is in the game now. Updated 2026-12-23. Next work: `docs/migration.md` › 
 | Art | Landmark tops (towers, wheel) sit above the game camera; a short camera swing shows each landmark once; trees simple, hero clothing has painted albedos with vertex-colour fallback (H1 step 6), zombie not the board ghoul, bosses are dressed zombies (helmet, tunic, lantern) until H2, dodge clip squeezed to 0.24 s |
 | Touch | Thumb arc with five more buttons built without a mockup round (Johannes asked for the finished result); spacing unverified on the Tab S9 and a phone |
 | New combat | No hardware run yet: weapon feel, power balance, event pacing and the cost of the new effects (pooled, unlit, no lights) need the PC and Tab S9 playtest. The M12 roster, elites and bosses are untested on hardware too; the bot only checks numbers, not feel |
-| Audio | Original score and effects are integrated. Listening review on PC/Tab S9 is in Playtest ([adaptive score](tasks/adaptive-score.md)) |
+| Audio | Original score; effects from recorded CC0 clips since 2026-12-24 ([adaptive score](tasks/adaptive-score.md)). Listening on PC and Tab S9 is in Playtest |
 | Tech | Profile switch reloads the page; one shadow map for world and characters (every frame on Qualität); dynamic resolution only on Ausgewogen and Leistung; `tools/fetch-assets.sh` depends on the itch.io download flow |
 
 History of playtests: `docs/playtests.md`.

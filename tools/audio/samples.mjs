@@ -96,3 +96,15 @@ export function finish(track, { lp = 9000, drive = 1, bass = .4 } = {}) {
     for (let i = 0; i < data.length; i++) track[side][i] = Math.tanh(data[i] / peak * drive) / Math.tanh(drive);
   }
 }
+
+/** Loudest 100 ms in dB (0 = full-scale square wave) as a tablet speaker plays it: nothing below 250 Hz. */
+export function loudness({ l, r, size }) {
+  const sides = [biquad(l, 250, true), biquad(r, 250, true)], window = frames(.1), hop = frames(.02);
+  let loudest = 1e-9;
+  for (let from = 0; from === 0 || from + window <= size; from += hop) {
+    let sum = 0;
+    for (const side of sides) for (let i = from; i < Math.min(size, from + window); i++) sum += side[i] ** 2;
+    loudest = Math.max(loudest, sum / 2 / window);
+  }
+  return 10 * Math.log10(loudest);
+}
