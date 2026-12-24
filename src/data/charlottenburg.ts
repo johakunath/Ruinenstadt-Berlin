@@ -328,55 +328,57 @@ export function charlottenburgMap(scale = 1): MapDef {
   /** The sealed quarter (area `hochschulviertel`): the Spree, the east bound, the Chaussee's north side, the west fence. */
   const sealed: Pt[] = [...line([[52, -48], [80, -38], [130, -30], [185, -24]]), [bounds.maxX, eastZ], kv(bl, fenceV), ...hsWest.slice(1).reverse()];
 
+  /** V1 B cut for landmarks with walkable ground right behind them: at 2 m the wall hides about 2 m of it, at 4.3 m twice that. */
+  const LOW = { h: 2 };
   const L = (kind: Landmark['kind'], x: number, z: number, rot: number, hx: number, hz: number, clear = 3, extra: Partial<Landmark> = {}): Landmark => ({ kind, x: x * s, z: z * s, rot, hx, hz, clear, ...extra });
   /** A landmark at world (x, z) (parts of the Schloss compound). */
   const LW = (kind: Landmark['kind'], x: number, z: number, rot: number, hx: number, hz: number, clear: number, extra: Partial<Landmark> = {}): Landmark => ({ kind, x, z, rot, hx, hz, clear, ...extra });
   const loewentor = L('loewentor', 100, 92, -90 * DEG, 5, 1.5, 1, { name: 'Löwentor' });
   const elefantentor = L('elefantentor', 170, 118, 0, 5.5, 1.5, 1, { name: 'Elefantentor' });
-  const capitol = L('capitol', 142, 115, 0, 14, 5, 0.5, { name: 'Capitol am Zoo' });
-  const aquarium = L('aquarium', 181, 112, 0, 3.5, 4, 1, { name: 'Aquarium' });
+  const capitol = L('capitol', 142, 115, 0, 14, 5, 0.5, { name: 'Capitol am Zoo', cut: LOW });
+  const aquarium = L('aquarium', 181, 112, 0, 3.5, 4, 1, { name: 'Aquarium', cut: LOW });
   const tor = LW('gartentor', gx, gz, 0, 4, 0.7, 0, { name: 'Gartentor' });
   const landmarks: Landmark[] = [
     // Zone 0. Bahnhof Zoo (1882) sits on the viaduct: lots keep off, the viaduct itself blocks.
     LW('zoobahnhof', stationX, stationZ, Math.atan2(stationDir.ux, stationDir.uz), 6.5, 12.5, 0, { walkUnder: true, name: 'Bahnhof Zoo' }),
     loewentor, elefantentor, aquarium, capitol,
     L('musikpavillon', 124, 66, 0, 4, 4, 1, { name: 'Musikpavillon' }),
-    L('antilopenhaus', 152, 67, 0, 7, 4.5, 1, { name: 'Antilopenhaus' }),
-    L('ufapalast', 100, 112, 0, 5, 4, 1.5, { name: 'Ufa-Palast am Zoo' }),
-    L('gedaechtniskirche', 112, 137, 0, 13, 5, 2, { name: 'Kaiser-Wilhelm-Gedächtniskirche' }),
-    L('romanischescafe', 132, 141, 0, 5, 4.5, 1, { name: 'Romanisches Café' }),
+    L('antilopenhaus', 152, 67, 0, 7, 4.5, 1, { name: 'Antilopenhaus', cut: LOW }),
+    L('ufapalast', 100, 112, 0, 5, 4, 1.5, { name: 'Ufa-Palast am Zoo', cut: LOW }),
+    L('gedaechtniskirche', 112, 137, 0, 13, 5, 2, { name: 'Kaiser-Wilhelm-Gedächtniskirche', cut: LOW }),
+    L('romanischescafe', 132, 141, 0, 5, 4.5, 1, { name: 'Romanisches Café', cut: LOW }),
     // The KaDeWe stands south of the Tauentzien (between the camera and the street): a roofless Lichthof, doors to the street.
     LW('kadewe', KDW.x, KDW.z, 0, 23, 16, 1, { name: 'KaDeWe' }),
     L('wittenbergplatz', 177, 198, 0, 4, 8, 1, { name: 'U Wittenbergplatz' }),
     // Zone 1. Cinemas, cafés and theatres along the Ku'damm and the Kantstraße; the opera on the Bismarckstraße.
-    L('gloriapalast', 90, 148, 0, 5.5, 3.5, 1, { name: 'Gloria-Palast' }),
+    L('gloriapalast', 90, 148, 0, 5.5, 3.5, 1, { name: 'Gloria-Palast', cut: LOW }),
     L('marmorhaus', 86, 180, 180 * DEG, 7, 4, 1, { name: 'Marmorhaus', cut: { h: 4.3 } }),
-    L('cafewestens', 54, 150, 0, 6, 4, 1, { name: 'Café des Westens' }),
-    L('revuepalast', 24, 158, 0, 8, 4.5, 1, { name: 'Revuepalast' }),
-    L('theaterwestens', 58, 121, 0, 6, 4, 1, { name: 'Theater des Westens' }),
-    L('variete', -62, 112, 0, 7, 4, 1, { name: 'Gläsernes Varieté' }),
-    L('opernhaus', -45, 45, 0, 14, 8, 2, { name: 'Deutsches Opernhaus' }),
-    L('schillertheater', 5, 46, 0, 8, 5, 1, { name: 'Schiller-Theater' }),
+    L('cafewestens', 54, 150, 0, 6, 4, 1, { name: 'Café des Westens', cut: LOW }),
+    L('revuepalast', 24, 158, 0, 8, 4.5, 1, { name: 'Revuepalast', cut: LOW }),
+    L('theaterwestens', 58, 121, 0, 6, 4, 1, { name: 'Theater des Westens', cut: LOW }),
+    L('variete', -62, 112, 0, 7, 4, 1, { name: 'Gläsernes Varieté', cut: LOW }),
+    L('opernhaus', -45, 45, 0, 14, 8, 2, { name: 'Deutsches Opernhaus', cut: LOW }),
+    L('schillertheater', 5, 46, 0, 8, 5, 1, { name: 'Schiller-Theater', cut: LOW }),
     // The Technische Hochschule fronts the Chaussee (turned with it), inside its fenced grounds.
-    LW('hochschule', ...kv(25 * s, hsV), Math.atan2(-dv[0], -dv[1]), 14, hsHz, 1, { name: 'Technische Hochschule' }),
+    LW('hochschule', ...kv(25 * s, hsV), Math.atan2(-dv[0], -dv[1]), 14, hsHz, 1, { name: 'Technische Hochschule', cut: LOW }),
     // The Chaussee passes through the Tor (only its two colonnades block); the Rathaus tower on the Otto-Suhr-Allee.
     L('chtor', 100, 38, Math.atan2(70, -28), 16, 3, 1, { name: 'Charlottenburger Tor' }),
-    L('chrathaus', 32, 8, -90 * DEG, 8, 6, 1, { name: 'Rathaus Charlottenburg' }),
+    L('chrathaus', 32, 8, -90 * DEG, 8, 6, 1, { name: 'Rathaus Charlottenburg', cut: LOW }),
     // Zone 2 and 3. The Stülerbauten flank the north end of the Schloßstraße, fronts to the street.
-    L('stuelerbau', -92, 5, 90 * DEG, 5, 4, 1, { name: 'Stülerbau', variant: 0 }),
-    L('stuelerbau', -58, 5, -90 * DEG, 5, 4, 1, { name: 'Stülerbau', variant: 1 }),
+    L('stuelerbau', -92, 5, 90 * DEG, 5, 4, 1, { name: 'Stülerbau', variant: 0, cut: LOW }),
+    L('stuelerbau', -58, 5, -90 * DEG, 5, 4, 1, { name: 'Stülerbau', variant: 1, cut: LOW }),
     // The Schloss compound: the central block with the dome, the wings round the Ehrenhof (the west wing open
     // to the Orangerie forecourt), the shut gate (a full collider; it may swing open after the Diva), the
     // Neuer Flügel joined to the east, the Orangerie ruin to the west.
-    LW('schlossmitte', C.x, C.z, 0, 29, 8, 1, { name: 'Schloss Charlottenburg' }),
-    LW('schlossfluegel', C.x - 25.5, C.z + 15, 0, 3.5, 7, 0, { variant: 0 }),
-    LW('schlossfluegel', C.x - 25.5, C.z + 41.5, 0, 3.5, 5.5, 0, { variant: 1 }),
-    LW('schlossfluegel', C.x + 25.5, C.z + 27.5, 0, 3.5, 19.5, 0, { variant: 2 }),
+    LW('schlossmitte', C.x, C.z, 0, 29, 8, 1, { name: 'Schloss Charlottenburg', cut: LOW }),
+    LW('schlossfluegel', C.x - 25.5, C.z + 15, 0, 3.5, 7, 0, { variant: 0, cut: LOW }),
+    LW('schlossfluegel', C.x - 25.5, C.z + 41.5, 0, 3.5, 5.5, 0, { variant: 1, cut: LOW }),
+    LW('schlossfluegel', C.x + 25.5, C.z + 27.5, 0, 3.5, 19.5, 0, { variant: 2, cut: LOW }),
     LW('ehrenhoftor', C.x, gateZ, 0, 22.5, 0.6, 8, { name: 'Ehrenhof' }),
-    LW('neuerfluegel', C.x + 47, C.z, 0, 19, 7, 1, { name: 'Neuer Flügel' }),
-    LW('orangerie', O.x, O.z, 0, 14.5, 12, 0, { name: 'Orangerie' }),
+    LW('neuerfluegel', C.x + 47, C.z, 0, 19, 7, 1, { name: 'Neuer Flügel', cut: LOW }),
+    LW('orangerie', O.x, O.z, 0, 14.5, 12, 0, { name: 'Orangerie', cut: LOW }),
     tor,
-    L('mausoleum', -126, -140, 90 * DEG, 6, 5, 1, { name: 'Mausoleum' }),
+    L('mausoleum', -126, -140, 90 * DEG, 6, 5, 1, { name: 'Mausoleum', cut: LOW }),
     L('belvedere', -58, -183, 0, 6, 4.5, 1, { name: 'Belvedere' }),
     // Rest stops, one per zone beside the route (front to the way). The tea house is the Neuer Pavillon; zone 4's
     // Späti stands inside the Orangerie forecourt (the forecourt is fenced off from the Spandauer Damm).

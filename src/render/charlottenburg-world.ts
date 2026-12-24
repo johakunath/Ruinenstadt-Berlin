@@ -1189,7 +1189,7 @@ function buildPlatform(chunkOf: (x: number, z: number) => ChunkBuilder, t: Terra
  * M16 hook from `buildMapWorld` (only on Charlottenburg): the brick Stadtbahn and its street arches, the
  * Bahnhof Zoo platform, maze hedges and iron fences. Walls without `kind` (the Berlin Wall) stay Xhain's.
  */
-export function buildCharlottenburgWorld(m: MapDef, chunkOf: (x: number, z: number) => ChunkBuilder, ground: (x: number, z: number) => number): void {
+export function buildCharlottenburgWorld(m: MapDef, chunkOf: (x: number, z: number) => ChunkBuilder, ground: (x: number, z: number) => number, cutOf?: (l: Landmark) => { id: number; h: number } | undefined): void {
   const runs = (m.viaducts ?? []).filter((v) => v.kind === 'stadtbahn');
   for (const v of runs) buildStadtbahn(chunkOf, v, true);
   // Arch decks over the streets; the gap that holds the platform spans only from the run end to the deck.
@@ -1213,6 +1213,6 @@ export function buildCharlottenburgWorld(m: MapDef, chunkOf: (x: number, z: numb
   // Step 6c: mirror frames, plinths and the gate piers in the maze (the live parts are `buildRiddleView`).
   buildRiddleStatic(m, chunkOf, ground);
   // Landmark lighting (Johannes 2026-11-19): lamps, washes and lantern bodies per sight (`charlottenburg-lights.ts`).
-  lightCharlottenburgLandmarks(m, chunkOf, ground);
+  lightCharlottenburgLandmarks(m, chunkOf, ground, cutOf);
 }
 

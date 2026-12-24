@@ -486,9 +486,9 @@ function dressFront(b: ChunkBuilder, m: Matrix4, w: number, carpet: boolean): vo
  * M18 hook from `buildMapWorld` (only on Wedding): the Ringbahn, fences and walls, station signs, the front dressing
  * of the street lots (awnings, carpets, nets), the Lange Tafel's cloths and samovars, billboards at building sites.
  */
-export function buildWeddingWorld(m: MapDef, lots: readonly Lot[], props: readonly Prop[], chunkOf: (x: number, z: number) => ChunkBuilder, ground: (x: number, z: number) => number): void {
+export function buildWeddingWorld(m: MapDef, lots: readonly Lot[], props: readonly Prop[], chunkOf: (x: number, z: number) => ChunkBuilder, ground: (x: number, z: number) => number, cutOf?: (l: Landmark) => { id: number; h: number } | undefined): void {
   // Step 3: light for the sights (`wedding-lights.ts`).
-  lightWeddingLandmarks(m, chunkOf, ground);
+  lightWeddingLandmarks(m, chunkOf, ground, cutOf);
   const runs = (m.viaducts ?? []).filter((v) => v.kind === 'stadtbahn');
   for (const v of runs) buildStadtbahn(chunkOf, v, true);
   // Openings between the runs: brick decks over the streets, the girder span where the Panke passes.

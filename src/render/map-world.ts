@@ -3,7 +3,7 @@
 // grouped in 32 m chunks so the camera frustum culls what is off screen (the view reaches about 40 m).
 // Lamps are light *spots*; a fixed pool of point lights follows the hero (constant light count, no
 // shader recompiles).
-import { BufferAttribute, BufferGeometry, DirectionalLight, Group, HemisphereLight, type Material, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, PointLight, type Texture, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, Color, DirectionalLight, Group, HemisphereLight, type Material, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, PointLight, type Texture, Vector3 } from 'three';
 import type { Prop } from '../data/courtyard';
 import { type FerryLane, ferryPos } from '../sim/ferry';
 import { buildLotGround } from './lot-ground';
@@ -17,7 +17,8 @@ import { Rng } from '../sim/math';
 import type { BreakableDef } from '../sim/breakables';
 import { type RestArea, restAt } from '../sim/rest';
 import { spatiRest } from '../data/spati';
-import { BatchSet } from './batch';
+import { type Batch, BatchSet } from './batch';
+import { layTrack } from './rail-track';
 import { cutRooms, type LidStyle, type RoomKind } from './cut-rooms';
 import { Cutaway } from './cutaway';
 import { type CutPart, cutPlan, lotBodies, rectPoly } from '../data/cut';
@@ -85,13 +86,26 @@ export function flatMaterials(m: MapMats): ReadonlySet<Material> {
   return new Set<Material>([m.litter, m.windows, m.door, m.shop, m.coals, m.lampGlass, m.carGlass, m.dark, m.asphalt, m.path, m.marking]);
 }
 
+/** A glow material that takes its colour from the vertices (`glowTint`), so all colours of a chunk share a draw call. */
+function vertexGlow(map: Texture | null, opacity: number): Material {
+  const mat = Materials.glow(map, 0xffffff, opacity);
+  mat.vertexColors = true;
+  return mat;
+}
+
+/** A light colour as vertex colour (linear, as the shader wants it). */
+export function glowTint(color: number): RGB {
+  const c = new Color(color);
+  return [c.r, c.g, c.b];
+}
+
 export class ChunkBuilder extends Builder {
   readonly spots: LightSpot[] = [];
   readonly glows = new BatchSet();
-  private readonly glowMats = new Map<number, Material>();
-  /** The glow material of a light colour in this chunk, if one exists (M16: facade washes share its draw call). */
-  glowMaterial(color: number): Material | undefined { return this.glowMats.get(color); }
-  private readonly streakMats = new Map<number, Material>();
+  private glowMat?: Material;
+  private streakMat?: Material;
+  /** The batch of all round glows of this chunk, one draw call whatever their colours: give each card its `glowTint`. */
+  get glowCards(): Batch { return this.glows.of(this.glowMat ??= vertexGlow(this.glowTex, 0.22 * glowScale)); }
   private weathering?: LandmarkWear;
 
   constructor(readonly mm: MapMats) {
@@ -187,28 +201,26 @@ export class ChunkBuilder extends Builder {
     lp.z += uz * reach * 0.5;
     // M15 Mitte: lanterns take one of the night's lamp colours (`Wet.lamp`, fixed per position).
     if (wet && color === 0xffb060) color = wet.lamp[Math.abs(Math.round(pos.x * 7.3 + pos.z * 13.1)) % wet.lamp.length]!;
+    const tint = glowTint(color);
     this.spots.push({ pos: lp, color, intensity, distance, flicker, phase: Math.random() * 6 });
     if (wet && wet.streak > 0) {
       // Wet street: the light's reflection runs from its foot toward the camera (south), as long as the
       // light is high (the mirror image sits about one height in front of the foot), broken by ripples.
       const len = Math.min(9, (1.5 + pos.y * 1.4) * wet.streak), w = Math.max(0.7, Math.min(2.2, pool * 0.3));
-      let sm = this.streakMats.get(color);
-      if (!sm) this.streakMats.set(color, (sm = Materials.glow(streakTex(), color, wet.streakAlpha * glowScale)));
+      this.streakMat ??= vertexGlow(streakTex(), wet.streakAlpha * glowScale);
       const g = new PlaneGeometry(w, len);
       g.rotateX(-Math.PI / 2);
-      this.glows.of(sm).add(g, new Matrix4().setPosition(pos.x, 0.04, pos.z + len * 0.45));
+      this.glows.of(this.streakMat).add(g, new Matrix4().setPosition(pos.x, 0.04, pos.z + len * 0.45), tint);
     }
-    let mat = this.glowMats.get(color);
-    if (!mat) this.glowMats.set(color, (mat = Materials.glow(this.glowTex, color, 0.22 * glowScale)));
     const geo = new PlaneGeometry(pool * 2, pool * 2 * (shape.stretch ?? 1));
     geo.rotateX(-Math.PI / 2);
-    this.glows.of(mat).add(geo, new Matrix4().makeRotationY(yaw).setPosition(pos.x + ux * reach, 0.035, pos.z + uz * reach));
+    this.glowCards.add(geo, new Matrix4().makeRotationY(yaw).setPosition(pos.x + ux * reach, 0.035, pos.z + uz * reach), tint);
     if (shape.halo) {
       // Halo around the lamp head: three crossed cards with the same additive glow.
       const h = shape.halo;
       for (const [rx, ry] of [[0, 0], [0, Math.PI / 2], [-Math.PI / 2, 0]] as const) {
         const card = new PlaneGeometry(h * 2, h * 2);
-        this.glows.of(mat).add(card, new Matrix4().makeRotationY(ry).multiply(new Matrix4().makeRotationX(rx)).setPosition(pos.x, pos.y, pos.z));
+        this.glowCards.add(card, new Matrix4().makeRotationY(ry).multiply(new Matrix4().makeRotationX(rx)).setPosition(pos.x, pos.y, pos.z), tint);
       }
     }
   }
@@ -468,15 +480,15 @@ export function buildMapWorld(materials: Materials, m: MapDef, lots: Lot[], prop
   // M15 Alexanderplatz: the brick Stadtbahn with open arches (Xhain draws only its U1 Hochbahn).
   if (m.id === 'alex') {
     for (const v of railRuns) buildStadtbahn(chunkOf, v);
-    buildArches(chunkOf, m);
+    buildArches(chunkOf, m, undefined, undefined, (x, z) => { const l = m.landmarks.find((k) => k.walkUnder && k.cut && Math.hypot(k.x - x, k.z - z) < k.hz); return l && landmarkCut.get(l); });
     dressAlexLots(chunkOf, lots, (x, z) => surfaceAt(m, x, z), (l) => lotCutAt.get(l));
     dressAlexEdge(chunkOf, props, (x, z) => surfaceAt(m, x, z));
     buildStrausberger(chunkOf, m);
   }
   // M16 Charlottenburg: the brick Stadtbahn, the Bahnhof Zoo platform, hedges and fences (`charlottenburg-world.ts`).
-  if (m.id === 'charlottenburg') buildCharlottenburgWorld(m, chunkOf, (x, z) => surfaceAt(m, x, z));
+  if (m.id === 'charlottenburg') buildCharlottenburgWorld(m, chunkOf, (x, z) => surfaceAt(m, x, z), (l) => landmarkCut.get(l));
   // M18 Wedding: the plain brick Ringbahn, fences and brick walls, look A dressing (`wedding-world.ts`).
-  if (m.id === 'wedding') buildWeddingWorld(m, lots, props, chunkOf, (x, z) => surfaceAt(m, x, z));
+  if (m.id === 'wedding') buildWeddingWorld(m, lots, props, chunkOf, (x, z) => surfaceAt(m, x, z), (l) => landmarkCut.get(l));
   // M15 Mitte: neon street dressing (`mitte-world.ts`).
   if (mats.mitte) buildMitteWorld(m, lots, props, mats.mitte, mats, wet, chunkOf, (x, z) => surfaceAt(m, x, z), (l) => lotCutAt.get(l));
   if (m.tunnel) {
@@ -493,7 +505,16 @@ export function buildMapWorld(materials: Materials, m: MapDef, lots: Lot[], prop
     for (let x = r.minX - 40; x < r.maxX + 40; x += 40) {
       const cb = chunkOf(x + 20, r.z);
       cb.box(mats.stucco, new Matrix4().setPosition(x + 20, 0.9, r.z), 40, 1.8, 8, [0.45, 0.42, 0.4]);
-      for (const z of [-1.5, 1.5]) cb.box(mats.iron, new Matrix4().setPosition(x + 20, 1.9, r.z + z), 40, 0.15, 0.12);
+      // Four pieces per side and track, so each lands in its own chunk.
+      for (const z of [-1.85, 1.85]) for (let k = 0; k < 4; k++) {
+        const px = x + 5 + k * 10;
+        layTrack(chunkOf(px, r.z + z), new Matrix4().makeRotationY((Math.sign(z) * -Math.PI) / 2).setPosition(px, 1.8, r.z + z), 10, new Rng(Math.round(px * 7 + z * 13) >>> 0));
+      }
+      // Edge of the retaining wall: a brick coping towards the street, piers below it.
+      for (const s of [-1, 1]) {
+        cb.box(mats.brick, new Matrix4().setPosition(x + 20, 1.88, r.z + s * 3.85), 40, 0.22, 0.42, [0.8, 0.62, 0.55]);
+        for (let k = 0; k < 8; k++) cb.box(mats.brick, new Matrix4().setPosition(x + 2.5 + k * 5, 0.9, r.z + s * 4), 0.7, 1.8, 0.24, [0.7, 0.54, 0.48]);
+      }
     }
   }
   // M11d step 4: beyond the closed edge, building masses and tree rows (render only) on a ground skirt.

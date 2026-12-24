@@ -10,12 +10,13 @@ import {
   type BufferGeometry, type Material, type Object3D,
 } from 'three';
 import { buildBus1920, buildCar1920, buildTram1920 } from './props-1920';
-import { TRAM_AXLES, TRAM_BOGIES, TRAM_BRIDGE_DECK, TRAM_HEAD_HEIGHT, TRAM_WHEEL_OFFSET, TRAM_WHEEL_RADIUS } from '../data/tram';
+import { TRAM_BRIDGE_DECK, TRAM_HEAD_HEIGHT } from '../data/tram';
 import { FX_LAYER, isOccluderProp } from './layers';
 export { FX_LAYER } from './layers';
 import { COURTYARD, type Facade, type Prop } from '../data/courtyard';
 import { Rng } from '../sim/math';
-import { BatchSet, boxGeo } from './batch';
+import { type Batch, BatchSet, boxGeo } from './batch';
+import { buildTram, TRAM_LENGTH, TRAM_WIDTH } from './tram-wreck';
 import { loadGroundTexture } from './ground-textures';
 import { loadLotPropTextures } from './lot-textures';
 import { loadPaintedTexture, swapPaintedMap } from './surface-textures';
@@ -809,7 +810,7 @@ export function buildProp(b: Builder, p: Prop, rng: Rng): void {
       const half = p.size / 2, teal = Math.abs(Math.round(p.x * 3.1 + p.z * 1.7)) % 6 === 0, color = teal ? 0x5fd8c8 : 0xffc890;
       for (const x of [-half, half]) b.geo(m.iron, POLE, at(p, x, 2.45, 0), [0.55, 0.5, 0.45]);
       b.light(new Vector3(p.x, 3.7, p.z), color, 16, 11, 0.05, 4.5, { yaw: p.rot + Math.PI / 2, stretch: 1.8 });
-      const glows = (b as Builder & { glows?: BatchSet; glowMaterial?(c: number): Material | undefined }), card = glows.glowMaterial?.(color);
+      const cards = (b as Builder & { glowCards?: Batch }).glowCards, glow = new Color(color);
       const n = Math.max(8, Math.min(14, Math.round(p.size / 1.3)));
       const sag = (u: number): number => 4.75 - 1.0 * 4 * u * (1 - u);
       for (let i = 0; i <= n; i++) {
@@ -822,9 +823,9 @@ export function buildProp(b: Builder, p: Prop, rng: Rng): void {
         const k = (i * 7 + Math.round(p.x)) % 5;
         const tint: RGB = teal ? [0.5, 1.7, 1.6] : k === 0 ? [1.9, 0.5, 0.35] : k === 3 ? [1.7, 1.35, 0.6] : [1.95, 1.05, 0.42];
         b.geo(m.lampGlass, LAMPION, at(p, x, y - 0.32, 0, 0, i * 0.7, 0), tint);
-        if (card && glows.glows) {
+        if (cards) {
           const w = at(p, x, y - 0.32, 0), pos = new Vector3().setFromMatrixPosition(w);
-          glows.glows.of(card).add(HALO_CARD, new Matrix4().makeRotationX(-0.77).setPosition(pos));
+          cards.add(HALO_CARD, new Matrix4().makeRotationX(-0.77).setPosition(pos), [glow.r, glow.g, glow.b]);
         }
       }
       break;
@@ -986,41 +987,10 @@ export function buildProp(b: Builder, p: Prop, rng: Rng): void {
       break;
     }
     case 'tram': {
-      // Two-car tram (generic, no livery), stopped squarely on the rails, pantograph folded.
-      const L = 15;
-      const W = 2.25;
+      // Two-car tram (generic, no livery), stopped squarely on the rails.
       const base = at(p, 0, p.railTop ?? TRAM_BRIDGE_DECK + TRAM_HEAD_HEIGHT, 0);
-      const part = (x: number, y: number, z: number): Matrix4 => base.clone().multiply(new Matrix4().makeTranslation(x, y, z));
-      const paint = m.carPaint;
-      const cream = TRANSIT_PAINT.cream;
-      for (const c of [-1, 1]) {
-        const z0 = c * (L / 4 + 0.1);
-        b.box(paint, part(0, 1.0, z0), W, 1.2, L / 2 - 0.2, TRANSIT_PAINT.oxblood);
-        b.box(paint, part(0, 2.85, z0), W, 0.35, L / 2 - 0.2, cream);
-        b.box(m.rubber, part(0, 2.05, z0), W - 0.06, 1.25, L / 2 - 0.3, [0.42, 0.52, 0.56]);
-        for (let z = z0 - L / 4 + 0.3; z <= z0 + L / 4 - 0.3; z += 1.2) for (const sx of [-1, 1]) b.box(paint, part(sx * (W / 2 - 0.02), 2.05, z), 0.08, 1.25, 0.12, cream);
-        b.box(paint, part(0, 3.1, z0), W - 0.3, 0.16, L / 2 - 0.6, [cream[0] * 0.8, cream[1] * 0.8, cream[2] * 0.78]);
-      }
-      const wheel = new CylinderGeometry(TRAM_WHEEL_RADIUS, TRAM_WHEEL_RADIUS, 0.1, 12);
-      const flange = new CylinderGeometry(TRAM_WHEEL_RADIUS + 0.025, TRAM_WHEEL_RADIUS + 0.025, 0.025, 12);
-      const axle = new CylinderGeometry(0.055, 0.055, TRAM_WHEEL_OFFSET * 2, 8);
-      const across = new Matrix4().makeRotationZ(Math.PI / 2);
-      for (const bogie of TRAM_BOGIES) {
-        b.box(m.iron, part(0, 0.43, bogie), 1.2, 0.24, 1.8, [0.65, 0.65, 0.65]);
-        for (const offset of TRAM_AXLES) {
-          const z = bogie + offset;
-          b.geo(m.iron, axle, part(0, TRAM_WHEEL_RADIUS, z).multiply(across));
-          for (const side of [-1, 1]) {
-            b.geo(m.iron, wheel, part(side * TRAM_WHEEL_OFFSET, TRAM_WHEEL_RADIUS, z).multiply(across), [2, 2, 2]);
-            b.geo(m.iron, flange, part(side * (TRAM_WHEEL_OFFSET - 0.065), TRAM_WHEEL_RADIUS, z).multiply(across));
-          }
-        }
-      }
-      b.box(m.rubber, part(0, 1.6, 0), W - 0.3, 2.4, 0.3, [0.3, 0.3, 0.3]);
-      b.box(m.rubber, part(0, 1.95, L / 2 + 0.02), W - 0.25, 1.1, 0.05, [0.4, 0.5, 0.55]);
-      b.box(m.iron, part(0, 3.35, L / 4), 0.08, 0.5, 1.4, [0.5, 0.5, 0.5]);
-      b.box(m.iron, part(0, 3.62, L / 4), 1.5, 0.06, 0.1, [0.5, 0.5, 0.5]);
-      b.shadowBox(part(0, 1.6, 0), W, 3.2, L);
+      b.light(buildTram(b, base, rng), 0xffb060, 14, 6, 0.12, 2.6);
+      b.shadowBox(base.clone().multiply(new Matrix4().makeTranslation(0, 1.6, 0)), TRAM_WIDTH, 3.2, TRAM_LENGTH);
       break;
     }
     case 'bauzaun': {

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { generateLots, isWater, mapLevel, tunnelWalk, type MapDef } from '../data/map';
 import { koepenickMap } from '../data/koepenick';
 import { tunnelMap } from '../data/tunnel';
+import { weddingMap } from '../data/wedding';
 import { createSim } from '../sim/sim';
 import { colliderDistance } from '../sim/collide';
 import { ColliderIndex, CrownIndex, critterKinds, duckSite, nearWall, pigeonSite, ratSite, type SiteWorld } from './critter-sites';
@@ -56,6 +57,16 @@ describe('P18 critter sites', () => {
       }
     }
     expect(n).toBeGreaterThan(20);
+  });
+
+  it('pigeons stay out of the walk-in pub', () => {
+    const wed = world(weddingMap(1)), room = wed.m.encounters.find((e) => e.room)!.room!;
+    let n = 0;
+    for (let u = -room.hx; u <= room.hx; u += 0.5) for (let v = -room.hz; v <= room.hz; v += 0.5) {
+      const c = Math.cos(room.rot), k = Math.sin(room.rot);
+      if (pigeonSite(wed, room.x + u * c + v * k, room.z - u * k + v * c)) n++;
+    }
+    expect(n).toBe(0);
   });
 
   it('rats keep to free ground beside walls, never inside a collider', () => {

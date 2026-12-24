@@ -224,6 +224,8 @@ export function alexMap(scale = 1): MapDef {
     { id: 'allee', name: 'Karl-Marx-Allee', ground: 'asphalt', frontage: 'platte', trees: 0.8, specials: ['plattenhof', 'baustelle'], poly: line([[96, -46], [96, -160], [210, -160], [210, -20], [108, -20]]) },
   ];
 
+  /** V1 B cut for landmarks with walkable ground right behind them: at 2 m the wall hides about 2 m of it, at 4.3 m twice that. */
+  const LOW = { h: 2 };
   const L = (kind: Landmark['kind'], x: number, z: number, rot: number, hx: number, hz: number, clear = 3, extra: Partial<Landmark> = {}): Landmark => ({ kind, x: x * s, z: z * s, rot, hx, hz, clear, ...extra });
   const landmarks: Landmark[] = [
     // Museumsinsel.
@@ -233,25 +235,25 @@ export function alexMap(scale = 1): MapDef {
     // Main fronts in their real directions: the Dom to the west (Lustgarten), the Palast to the west
     // (Schlossplatz), the Marienkirche and Nikolaikirche towers to the west, the Rathaus tower to the north.
     L('dom', -135, -28, 270 * DEG, 13, 12, 2, { cut: {} }),
-    L('palast', -138, 38, 270 * DEG, 18, 9, 2),
+    L('palast', -138, 38, 270 * DEG, 18, 9, 2, { cut: LOW }),
     // The forum inside the loop.
     L('fernsehturm', -25, -28, 0, 15, 15, 4),
-    L('marienkirche', -70, -38, 270 * DEG, 5, 11, 2),
+    L('marienkirche', -70, -38, 270 * DEG, 5, 11, 2, { cut: LOW }),
     L('neptunbrunnen', -42, -2, 0, 5, 5, 2),
     // Nikolaiviertel and the Rathaus.
-    L('rotesrathaus', -40, 40, 180 * DEG, 20, 12, 2),
-    L('nikolaikirche', -12, 80, 270 * DEG, 5.5, 10, 2),
+    L('rotesrathaus', -40, 40, 180 * DEG, 20, 12, 2, { cut: LOW }),
+    L('nikolaikirche', -12, 80, 270 * DEG, 5.5, 10, 2, { cut: LOW }),
     // Alexanderplatz: the clock (it wakes up as the final boss), the fountain, the hotel tower, the station on the viaduct.
     L('weltzeituhr', 72, -62, 0, 2.5, 2.5, 4),
     L('brunnen', 70, -100, 0, 7, 7, 2),
     L('hotelstadtberlin', 66, -142, 0, 14, 7, 2),
-    L('sbahnalex', 28, -64, Math.atan2(35, 53), 6, 20, 0, { walkUnder: true, name: 'Alexanderplatz' }),
+    L('sbahnalex', 28, -64, Math.atan2(35, 53), 6, 20, 0, { walkUnder: true, name: 'Alexanderplatz', cut: LOW }),
     L('sbahnhackescher', -150, -130, 90 * DEG, 5, 16, 0, { walkUnder: true, name: 'Marx-Engels-Platz' }),
     // Karl-Marx-Allee: tall on the north side, low on the camera side.
-    L('hausdeslehrers', 124, -68, 0, 11, 11, 2),
+    L('hausdeslehrers', 124, -68, 0, 11, 11, 2, { cut: LOW }),
     L('kongresshalle', 126, -6, 0, 10, 7, 2, { cut: {} }),
-    L('kino', 168, -92, 0, 15, 7, 2),
-    L('cafemoskau', 148, 4, 180 * DEG, 11, 7, 2),
+    L('kino', 168, -92, 0, 15, 7, 2, { cut: LOW }),
+    L('cafemoskau', 148, 4, 180 * DEG, 11, 7, 2, { cut: LOW }),
     // Späti rest stops, one per zone beside the route (front to the street).
     { ...L('spati', -128, -74, 270 * DEG, 5.5, 4, 2), name: 'Späti am Lustgarten' },
     { ...L('spati', -9, 40, 90 * DEG, 5.5, 4, 2), name: 'Späti an der Jüdenstraße' },

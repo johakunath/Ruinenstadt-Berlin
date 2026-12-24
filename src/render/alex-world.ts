@@ -7,6 +7,7 @@ import type { Prop } from '../data/courtyard';
 import { blockFacades } from './map-world';
 import { FLOOR_H, GROUND_H, PARAPET, Run } from './world';
 import type { Facade } from '../data/courtyard';
+import { layTrack } from './rail-track';
 import type { ChunkBuilder, MapMats } from './map-world';
 import { Rng } from '../sim/math';
 import { archWindow, cached, ENDS, frameOf, frustum, pane, SLOPES, sub, type Frame, type RGB } from './landmarks';
@@ -499,7 +500,7 @@ export function buildStadtbahn(chunkOf: (x: number, z: number) => ChunkBuilder, 
         b.box(mats.brick, at(0, v.h - 0.1, 0), v.width + 0.6, 0.8, seg, [0.85, 0.62, 0.55]);
       });
       for (const s of [-1, 1]) b.box(mats.brick, at(s * (v.width / 2 + 0.15), v.h + 0.8, 0), 0.3, 1, seg, BRICK);
-      for (const s of [-1, 1]) b.box(mats.railSteel, at(s * 1.6, v.h + 0.4, 0), 0.12, 0.15, seg);
+      viaductTracks(b, m, v, seg, cx, cz);
       // M16 Charlottenburg (`plain`): 1920, bare brick with blind arches and no GDR dressing.
       if (plain) { blindArches(b, at, v, seg); continue; }
       // Ivy over the bricks on every second bay (the district grew wild), posters pasted on the others.
@@ -514,6 +515,12 @@ export function buildStadtbahn(chunkOf: (x: number, z: number) => ChunkBuilder, 
       }
     }
   }
+}
+
+/** Two tracks between the parapets of a Stadtbahn deck. */
+function viaductTracks(b: ChunkBuilder, frame: Matrix4, v: Viaduct, len: number, cx: number, cz: number): void {
+  const off = v.width / 4, rng = new Rng(Math.round(cx * 7 + cz * 13) >>> 0);
+  for (const s of [-1, 1]) layTrack(b, frame.clone().multiply(new Matrix4().makeRotationY(s < 0 ? Math.PI : 0).setPosition(s * off, v.h + 0.3, 0)), len, rng, Math.min(1.85, off - 0.15));
 }
 
 /**
@@ -535,7 +542,7 @@ function blindArches(b: ChunkBuilder, at: (x: number, y: number, z: number) => M
  * (M16) gives the run ends to span between instead of consecutive runs (a platform deck may sit in the gap);
  * `beam` the colours of the iron beam over the street (default GDR blue and yellow).
  */
-export function buildArches(chunkOf: (x: number, z: number) => ChunkBuilder, m: MapDef, ends?: Array<[Pt, Pt]>, beam: [RGB, RGB] = [BLUE, YELLOW]): void {
+export function buildArches(chunkOf: (x: number, z: number) => ChunkBuilder, m: MapDef, ends?: Array<[Pt, Pt]>, beam: [RGB, RGB] = [BLUE, YELLOW], cutOf?: (x: number, z: number) => { id: number; h: number } | undefined): void {
   const runs = (m.viaducts ?? []).filter((v) => v.kind === 'stadtbahn');
   const spans: Array<[Pt, Pt]> = ends ?? runs.slice(1).map((r, i) => [runs[i]!.pts[runs[i]!.pts.length - 1]!, r.pts[0]!]);
   for (const [a, c] of spans) {
@@ -545,12 +552,16 @@ export function buildArches(chunkOf: (x: number, z: number) => ChunkBuilder, m: 
     const mats = b.mm;
     const at = (x: number, y: number, z: number): Matrix4 => mm.clone().multiply(new Matrix4().setPosition(x, y, z));
     // The deck over the street hides the hero walking under it: it joins the hero-contour occluders (Codex review).
-    b.solid.captureOccluder(() => {
+    // Under a station the deck opens together with the hall (`Landmark.cut`).
+    const cut = cutOf?.(cx, cz), deck = (): void => {
       b.box(mats.brick, at(0, v.h - 0.6, 0), v.width + 0.6, 1.8, len + 0.2, [0.85, 0.62, 0.55]);
       for (const s of [-1, 1]) b.box(mats.brick, at(s * (v.width / 2 + 0.15), v.h + 0.8, 0), 0.3, 1, len, BRICK);
       // A painted iron beam over the street: GDR blue with a yellow stripe.
       for (const s of [-1, 1]) b.box(mats.iron, at(s * (v.width / 2 + 0.05), v.h - 1.1, 0), 0.12, 0.8, len, s < 0 ? beam[0] : beam[1]);
-    });
+    };
+    b.solid.captureOccluder(cut ? () => b.cut(cut.id, cut.h, deck) : deck);
+    const tracks = (): void => viaductTracks(b, mm, v, len, cx, cz);
+    if (cut) b.cut(cut.id, cut.h, tracks); else tracks();
   }
 }
 

@@ -175,43 +175,45 @@ export function mitteMap(scale = 1): MapDef {
     { id: 'potsdamer', name: 'Potsdamer Platz', ground: 'asphalt', frontage: 'altbau', trees: 0.15, specials: ['nachtmarkt', 'containerdorf', 'baustelle'], poly: line([[-95, 40], [-4, 40], [-4, 80], [42, 80], [60, 112], [66, 140], [185, 140], [185, 200], [-45, 200], [-45, 118], [-95, 118]]) },
   ];
 
+  /** V1 B cut for landmarks with walkable ground right behind them: at 2 m the wall hides about 2 m of it, at 4.3 m twice that. */
+  const LOW = { h: 2 };
   const L = (kind: Landmark['kind'], x: number, z: number, rot: number, hx: number, hz: number, clear = 3, extra: Partial<Landmark> = {}): Landmark => ({ kind, x: x * s, z: z * s, rot, hx, hz, clear, ...extra });
   const landmarks: Landmark[] = [
     // Zone 0. The Tor faces east onto the Pariser Platz; its passages are open (`TOR_PARTS` in map.ts).
-    L('tor', 3, -62, 90 * DEG, 26.5, 4.5, 2, { name: 'Brandenburger Tor' }),
+    L('tor', 3, -62, 90 * DEG, 26.5, 4.5, 2, { name: 'Brandenburger Tor', cut: LOW }),
     // Pariser Platz fronts (step 4): thin blocks on the north and south edge, the boss arena stays open; the
     // south row stands between the camera and the square, so it is cut above the ground floor (V1 B).
-    L('pariser', 13, -79, 0, 4.5, 3, 1, { name: 'Haus Liebermann', variant: 0 }),
-    L('pariser', 28, -79, 0, 9.5, 3, 1, { name: 'Französische Botschaft', variant: 1 }),
-    L('pariser', 47, -79, 0, 8.5, 3, 1, { name: 'Eugen-Gutmann-Haus', variant: 2 }),
+    L('pariser', 13, -79, 0, 4.5, 3, 1, { name: 'Haus Liebermann', variant: 0, cut: LOW }),
+    L('pariser', 28, -79, 0, 9.5, 3, 1, { name: 'Französische Botschaft', variant: 1, cut: LOW }),
+    L('pariser', 47, -79, 0, 8.5, 3, 1, { name: 'Eugen-Gutmann-Haus', variant: 2, cut: LOW }),
     L('pariser', 13, -45, 180 * DEG, 4.5, 3, 1, { name: 'Haus Sommer', cut: { h: 4.3 }, variant: 3 }),
     L('pariser', 28, -45, 180 * DEG, 9.5, 3, 1, { name: 'Akademie der Künste', cut: { h: 4.3 }, variant: 4 }),
     L('pariser', 47, -45, 180 * DEG, 8.5, 3, 1, { name: 'Hotel Adlon', cut: { h: 4.3 }, variant: 5 }),
     L('ubahn', 30, 91, 0, 1.8, 3, 2, { name: 'U Potsdamer Platz' }),
     L('mauerstuecke', 30, 74, 0, 7, 0.8, 2, { name: 'Mauerstücke' }),
-    L('lafayette', 165, -12, -90 * DEG, 7, 7, 2, { name: 'Galeries Lafayette' }),
+    L('lafayette', 165, -12, -90 * DEG, 7, 7, 2, { name: 'Galeries Lafayette', cut: LOW }),
     // Zone 1. The Reichstag fronts west onto the Platz der Republik, the Kanzleramt east towards it.
-    L('reichstag', -40, -124, -90 * DEG, 20, 15, 2, { name: 'Reichstag' }),
+    L('reichstag', -40, -124, -90 * DEG, 20, 15, 2, { name: 'Reichstag', cut: LOW }),
     L('bundesbau', 48, -140, 0, 22, 6, 2, { name: 'Jakob-Kaiser-Haus', variant: 0, cut: { h: 4.3 } }),
-    L('bundesbau', -72, -161, 0, 20, 4.5, 2, { name: 'Paul-Löbe-Haus', variant: 1 }),
-    L('bundesbau', -28, -163, 0, 14, 4.5, 2, { name: 'Marie-Elisabeth-Lüders-Haus', variant: 2 }),
-    L('kanzleramt', -128, -150, 90 * DEG, 12, 14, 2, { name: 'Kanzleramt' }),
+    L('bundesbau', -72, -161, 0, 20, 4.5, 2, { name: 'Paul-Löbe-Haus', variant: 1, cut: LOW }),
+    L('bundesbau', -28, -163, 0, 14, 4.5, 2, { name: 'Marie-Elisabeth-Lüders-Haus', variant: 2, cut: LOW }),
+    L('kanzleramt', -128, -150, 90 * DEG, 12, 14, 2, { name: 'Kanzleramt', cut: LOW }),
     // Zone 2. The Siegessäule on the island of the Großer Stern.
     L('siegessaeule', ST.x, ST.z, 0, 4.5, 4.5, 0, { name: 'Siegessäule' }),
     // Zone 3. The Sony Center: a ring of blocks with gaps around the forum (`SONY_PARTS`), the stage in the forum.
     L('sony', -62, 85, 0, 29, 29, 1, { name: 'Sony Center' }),
     L('stage', -62, 69.5, 0, 6, 2.5, 0, { name: 'Soundsystem' }),
     // Step 7: two glass towers fill the Potsdamer Platz core (north of the Leipziger Platz, at the canal).
-    L('glasbau', 11, 76, 0, 9, 6, 1.5, { name: 'Beisheim Center', variant: 0 }),
-    L('glasbau', 28, 156, 0, 6, 6, 1.5, { name: 'Atrium Tower', variant: 1 }),
-    L('bahntower', -24, 96, 0, 7, 7, 2, { name: 'Bahntower' }),
-    L('kollhoff', -20, 128, 0, 5, 6, 1.5, { name: 'Kollhoff-Tower' }),
+    L('glasbau', 11, 76, 0, 9, 6, 1.5, { name: 'Beisheim Center', variant: 0, cut: LOW }),
+    L('glasbau', 28, 156, 0, 6, 6, 1.5, { name: 'Atrium Tower', variant: 1, cut: LOW }),
+    L('bahntower', -24, 96, 0, 7, 7, 2, { name: 'Bahntower', cut: LOW }),
+    L('kollhoff', -20, 128, 0, 5, 6, 1.5, { name: 'Kollhoff-Tower', cut: LOW }),
     L('verkehrsturm', 6, 95, 0, 1.2, 1.2, 1, { name: 'Verkehrsturm' }),
     L('klinik', 22, 142, -90 * DEG, 5, 4, 2, { name: 'Implantat-Klinik' }),
-    L('philharmonie', -112, 62, 0, 15, 11, 2, { name: 'Philharmonie' }),
-    L('matthaeus', -145, 118, 0, 5, 8, 2, { name: 'St. Matthäus' }),
-    L('stabi', -75, 135, 42 * DEG, 20, 6, 2, { name: 'Staatsbibliothek' }),
-    L('nng', -136, 152, 0, 11, 11, 2, { name: 'Neue Nationalgalerie' }),
+    L('philharmonie', -112, 62, 0, 15, 11, 2, { name: 'Philharmonie', cut: LOW }),
+    L('matthaeus', -145, 118, 0, 5, 8, 2, { name: 'St. Matthäus', cut: LOW }),
+    L('stabi', -75, 135, 42 * DEG, 20, 6, 2, { name: 'Staatsbibliothek', cut: LOW }),
+    L('nng', -136, 152, 0, 11, 11, 2, { name: 'Neue Nationalgalerie', cut: LOW }),
     L('checkpoint', 150, 127, 0, 1.6, 1.6, 1, { name: 'Checkpoint Charlie' }),
     // Rest stops, one per zone beside the route (front to the street); the beer garden is zone 2's.
     { ...L('spati', 120, 52, 180 * DEG, 5.5, 4, 2), name: 'Späti in der Friedrichstraße' },

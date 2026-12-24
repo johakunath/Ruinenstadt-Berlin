@@ -4,7 +4,7 @@
 // animals in the U-Bahn tunnels. Nothing here writes the sim.
 import { colliderDistance, type Collider } from '../sim/collide';
 import { areaAt, isWater, onBridge, streetDist, type MapDef } from '../data/map';
-import type { Level } from '../sim/level';
+import { inRoom, type Level } from '../sim/level';
 
 export type CritterKind = 'duck' | 'pigeon' | 'rat';
 
@@ -108,6 +108,7 @@ export function pigeonSite(w: SiteWorld, x: number, z: number): boolean {
   const m = w.m;
   // Cheap tests first: the street search runs over every street of the map.
   if (m.tunnel || m.decks || !free(w, x, z, 0.35) || w.crowns?.under(x, z)) return false;
+  if (m.encounters.some(e => e.room && inRoom(e.room, x, z, -0.6))) return false; // not inside a walk-in room
   const g = areaAt(m, x, z)?.ground ?? m.defaultGround;
   if (g === 'forest' || g === 'jungle' || isWater(m, x, z)) return false;
   if (g === 'cobbles' || g === 'asphalt') return true;

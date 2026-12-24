@@ -105,7 +105,10 @@ export function cutPlan(m: MapDef, lots: readonly Lot[], opts: { off?: boolean; 
   // Landmarks: footprint widened by `pad`, swept north (away from the camera) by `reach`.
   m.landmarks.forEach((l, i) => {
     if (!l.cut) return;
-    const foot = rectPoly({ x: l.x, z: l.z, rot: l.rot, hw: l.hx + CUT.pad, hd: l.hz + CUT.pad });
+    // `outside`: only the strip north of its rear edge, so its walls stay up while one is in it.
+    const foot = l.cut.outside
+      ? rectPoly({ x: l.x, z: l.z, rot: l.rot, hw: l.hx, hd: l.hz }).sort((a, b) => a[1] - b[1]).slice(0, 2)
+      : rectPoly({ x: l.x, z: l.z, rot: l.rot, hw: l.hx + CUT.pad, hd: l.hz + CUT.pad });
     const reach = l.cut.reach ?? CUT.reach;
     const zone: CutZone = { name: l.name ?? l.kind, poly: hull([...foot, ...foot.map(([x, z]): Pt => [x, z - reach])]), h: l.cut.h ?? CUT.floor, parts: [] };
     flag(zone, LANDMARK_PART + i, 'landmark', i);
