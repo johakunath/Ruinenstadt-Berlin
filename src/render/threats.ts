@@ -18,7 +18,7 @@ import { sweepAngle } from '../sim/threats';
 import type { Sim, SimEvent } from '../sim/types';
 import type { Emitters } from './abilities';
 import { groundY } from './ground';
-import { DangerMarks, RING, STYLE, styleOf } from './danger-marks';
+import { type DangerMarks, RING, STYLE, styleOf } from './danger-marks';
 import { FX_LAYER } from './layers';
 import { ownHeight } from './enemies';
 
@@ -48,15 +48,13 @@ const add = (color: number, opacity = 1): MeshBasicMaterial => new MeshBasicMate
 export class ThreatView {
   readonly group = new Group();
   private readonly rng = new Rng(11);
-  /** Every filling mark on the ground, rush lines and burning ground: one draw call. */
-  private readonly danger = new DangerMarks();
   private readonly beams: Mesh[] = [];
   private readonly globs: InstancedMesh;
   private readonly bossShots: InstancedMesh;
   private readonly bars: Array<{ back: Sprite; fill: Sprite }> = [];
   private time = 0;
 
-  constructor(private readonly emit: Emitters) {
+  constructor(private readonly emit: Emitters, private readonly danger: DangerMarks) {
     // Small life bars over hurt enemies (playtest 2026-11-17); bosses always, wider and gold (playtest 2026-11-20),
     // on top of the big bar in the HUD.
     for (let i = 0; i < BARS; i++) {
@@ -71,7 +69,6 @@ export class ThreatView {
       };
       this.bars.push({ back: mk(0x120c0a, 8), fill: mk(0xd8452e, 9) });
     }
-    this.group.add(this.danger.mesh);
     for (let i = 0; i < SPOTS; i++) {
       // The beam from the lens to the spot: an open cone, tip at the top.
       const cone = new ConeGeometry(1, 1, 20, 1, true);
@@ -128,7 +125,6 @@ export class ThreatView {
 
     // Marked circles, slices of a ring and strips: the fill grows to the border, then the mark goes off.
     const D = this.danger;
-    D.begin(this.time);
     for (const z of T.zones) {
       const k = 1 - Math.max(0, z.t) / z.max, y = groundY(z.x, z.z) + 0.07, c = ZONE_COLOR[z.kind], style = styleOf(z.kind);
       if (z.line) D.ray(z.x, y + 0.02, z.z, Math.atan2(z.line.dx, z.line.dz), z.line.width / 2, z.line.half, k, z.t <= 0, style, c);
@@ -256,7 +252,6 @@ export class ThreatView {
       // A harmless ring (the Heuler's howl) only shows its reach.
       D.wave(w.x, groundY(w.x, w.z) + 0.1, w.z, r, 1 - (r / w.max) ** 3, hurts, 0xff5a8a);
     }
-    D.end();
   }
 }
 

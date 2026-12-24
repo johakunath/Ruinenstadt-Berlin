@@ -2,7 +2,7 @@ import { Matrix4, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { ENEMIES } from '../data/enemies';
 import type { ZoneKind } from '../sim/threats';
-import { DangerMarks, SHAPE, STYLE, styleOf } from './danger-marks';
+import { DangerMarks, MAX_MARKS, SHAPE, STYLE, styleOf } from './danger-marks';
 
 const corners = (d: DangerMarks, i: number): Vector3[] => {
   const m = new Matrix4();
@@ -22,7 +22,7 @@ describe('danger marks', () => {
     d.end();
     expect([d.mesh.count, d.mesh.visible]).toEqual([0, false]);
     for (let i = 0; i < 400; i++) d.circle(i, 0, 0, 1, 0.5, STYLE.fire, 0xff0000);
-    expect(d.count).toBeLessThan(200);
+    expect(d.count).toBe(MAX_MARKS);
   });
 
   it('the quad covers the whole area that hits', () => {

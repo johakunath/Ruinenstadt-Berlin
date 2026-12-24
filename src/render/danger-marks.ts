@@ -6,14 +6,14 @@ import { AddEquation, Color, CustomBlending, DynamicDrawUsage, InstancedBufferAt
 import type { ZoneKind } from '../sim/threats';
 import { FX_LAYER } from './layers';
 
-const MAX = 160;
+export const MAX_MARKS = 220;
 /** Room round a shape for its glow, metres. */
 const PAD = 0.35;
 export const SHAPE = { circle: 0, sector: 1, rush: 2, ray: 3, pool: 4, arc: 5, wave: 6, spot: 7, ring: 8 } as const;
 /** What fills a mark: a blow (teeth pointing in), fire, acid or roots, glass or light. */
 export const STYLE = { blow: 0, fire: 1, acid: 2, glass: 3 } as const;
-/** Rings under a body: open to be punished, a blow building up, protected, held, rooted. */
-export const RING = { open: 0, build: 1, guard: 2, held: 3, root: 4 } as const;
+/** Rings under a body: open to be punished, a blow building up, protected, held, rooted, elite; and the Standarte's circle. */
+export const RING = { open: 0, build: 1, guard: 2, held: 3, root: 4, elite: 5, banner: 6 } as const;
 const STYLE_OF: Record<ZoneKind, number> = {
   slam: STYLE.blow, tail: STYLE.blow, shove: STYLE.blow, land: STYLE.blow, slab: STYLE.blow, hour: STYLE.blow, faust: STYLE.blow, carpet: STYLE.blow,
   flame: STYLE.fire, bomb: STYLE.fire, tea: STYLE.fire, acid: STYLE.acid, root: STYLE.acid, shard: STYLE.glass, prism: STYLE.glass, applause: STYLE.glass,
@@ -87,6 +87,15 @@ const FRAG = /* glsl */ `
         // Held: teeth that close in.
         float t = abs(fract(a * 1.5915494) - 0.5) * 2.0, bite = step(r, R) * smoothstep(-0.08, 0.08, 1.0 - (R - r) / 0.22 - t);
         light = line + glow + bite;
+      } else if (style > 5.5) {
+        // The Standarte's circle: a calm double line with rays that reach in, one step to every metre of border.
+        float n = max(12.0, floor(R * 6.2831853 / 1.2)) / 6.2831853, t = abs(fract(a * n) - 0.5) / n * r;
+        float ray = smoothstep(0.16, 0.0, t) * smoothstep(R - 1.1, R - 0.1, r) * step(r, R);
+        light = line + (1.0 - smoothstep(0.02, 0.02 + px, abs(r - R + 0.28))) * 0.6 + ray * 0.45 + glow + 0.05 * step(r, R);
+      } else if (style > 4.5) {
+        // Elite: a crown of points round the ring.
+        float t = abs(fract(a * 1.2732395) - 0.5) * 2.0, point = step(R, r) * smoothstep(-0.12, 0.12, 1.0 - (r - R) / 0.2 - t * 1.6);
+        light = line + point + (1.0 - smoothstep(0.015, 0.015 + px, abs(r - R + 0.12))) * 0.7 + glow;
       } else {
         // Roots: strands that wind round the feet.
         float s1 = abs(r - R * (0.86 + 0.13 * sin(a * 5.0))), s2 = abs(r - R * (0.86 - 0.13 * sin(a * 5.0 + 0.6)));
@@ -111,7 +120,7 @@ const FRAG = /* glsl */ `
       light = live > 0.5 ? crest * 1.3 + ripple * 0.6 + behind * 0.22 + exp(-abs(d) * 6.0) * 0.4
         : crest * smoothstep(0.2, 0.3, abs(fract(a * 6.3661977) - 0.5)) * 0.6 + behind * 0.06;
       dark = (0.3 * behind + 0.3 * crest) * live;
-      white = crest * 0.35 * live;
+      white = crest * 0.15 * live;
       light *= k; dark *= k;
     } else if (shape > 4.5) {
       // A normal blow: quiet while the arm goes up, a bright swipe when it lands.
@@ -192,11 +201,12 @@ const m4 = new Matrix4();
 const col = new Color();
 const scl = new Vector3();
 
+/** One for the whole fight: `Fx` begins and ends the frame, `ThreatView` (enemies) and `AbilityView` (hero) add to it. */
 export class DangerMarks {
   readonly mesh: InstancedMesh;
-  private readonly mark = new InstancedBufferAttribute(new Float32Array(MAX * 4), 4).setUsage(DynamicDrawUsage);
-  private readonly size = new InstancedBufferAttribute(new Float32Array(MAX * 4), 4).setUsage(DynamicDrawUsage);
-  private readonly color = new InstancedBufferAttribute(new Float32Array(MAX * 3), 3).setUsage(DynamicDrawUsage);
+  private readonly mark = new InstancedBufferAttribute(new Float32Array(MAX_MARKS * 4), 4).setUsage(DynamicDrawUsage);
+  private readonly size = new InstancedBufferAttribute(new Float32Array(MAX_MARKS * 4), 4).setUsage(DynamicDrawUsage);
+  private readonly color = new InstancedBufferAttribute(new Float32Array(MAX_MARKS * 3), 3).setUsage(DynamicDrawUsage);
   private readonly material: ShaderMaterial;
   private n = 0;
 
@@ -210,7 +220,7 @@ export class DangerMarks {
       // Premultiplied; the target's own alpha (the mirror mask of wet ground) stays as it is.
       blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor,
     });
-    this.mesh = new InstancedMesh(geo, this.material, MAX);
+    this.mesh = new InstancedMesh(geo, this.material, MAX_MARKS);
     this.mesh.layers.set(FX_LAYER);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 2;
@@ -223,7 +233,7 @@ export class DangerMarks {
   }
 
   private put(x: number, y: number, z: number, yaw: number, hx: number, hz: number, off: number, shape: number, style: number, k: number, a: number, b: number, live: number, color: number, bright = 1): void {
-    if (this.n >= MAX) return;
+    if (this.n >= MAX_MARKS) return;
     const i = this.n++;
     // The quad's middle lies `off` metres ahead of the origin of the shape.
     this.mesh.setMatrixAt(i, m4.makeRotationY(yaw).scale(scl.set(hx, 1, hz)).setPosition(x + Math.sin(yaw) * off, y, z + Math.cos(yaw) * off));
@@ -254,8 +264,8 @@ export class DangerMarks {
   }
 
   /** Ground that burns or eats; `left` fades it in and out. */
-  pool(x: number, y: number, z: number, r: number, left: number, fire: boolean): void {
-    this.put(x, y, z, 0, r * 1.35, r * 1.35, 0, SHAPE.pool, fire ? STYLE.fire : STYLE.acid, left, r, 0, 0, fire ? 0xff6a1c : 0x86d83a, 1.25);
+  pool(x: number, y: number, z: number, r: number, left: number, fire: boolean, color = fire ? 0xff6a1c : 0x86d83a): void {
+    this.put(x, y, z, 0, r * 1.35, r * 1.35, 0, SHAPE.pool, fire ? STYLE.fire : STYLE.acid, left, r, 0, 0, color, 1.25);
   }
 
   /** The arc of a normal blow ahead of a body, as far as it reaches; `strike` while it lands. */

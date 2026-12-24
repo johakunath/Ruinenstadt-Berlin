@@ -1,6 +1,7 @@
 // What powers, consumables and blessings put into the world (M8, M16): shots, shock rings, fire
 // fields, impact markers, thrown bottles, lightning, the banner, guard and spin. Everything is
-// pooled, unlit and on the FX layer: no lights, no shadows, the same cost on both profiles.
+// pooled, unlit and on the FX layer: no lights, no shadows, the same cost on both profiles. What lies on the ground goes
+// into the one draw call of `danger-marks.ts`; the hero's marks are gold and have a sight, never the teeth of a danger.
 import { GUNS } from './weapons';
 import {
   AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CircleGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide, Group,
@@ -10,6 +11,7 @@ import { POWER } from '../data/powers';
 import { ELITES as ELITE_DEFS } from '../data/enemies';
 import { lerp, Rng } from '../sim/math';
 import type { Sim, SimEvent } from '../sim/types';
+import { type DangerMarks, RING } from './danger-marks';
 import { groundY } from './ground';
 import { FX_LAYER } from './layers';
 import { paintGlow } from './paint';
@@ -20,12 +22,11 @@ export interface Emitters {
   dust(x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, size: number, r: number, g: number, b: number): void;
 }
 
-const SHOTS = 96, RINGS = 12, FIELDS = 48, STRIKES = 10, BOLTS = 10, ELITES = 8;
+const SHOTS = 96, BOLTS = 10;
 const RING_COLOR: Record<string, number> = { earth: 0xffc98a, small: 0xffd9a8, blade: 0xff4a3a, guard: 0xb8c4d0, acid: 0x97c459 };
 /** E1 lightning ribbon: half height in meters and seconds on screen. */
 const BOLT_HALF = 0.16, BOLT_LIFE = 0.26;
 const m4 = new Matrix4();
-const col = new Color();
 
 function fxMesh<T extends Mesh | InstancedMesh | Sprite>(m: T, order = 4): T {
   m.layers.set(FX_LAYER);
@@ -33,7 +34,6 @@ function fxMesh<T extends Mesh | InstancedMesh | Sprite>(m: T, order = 4): T {
   m.frustumCulled = false;
   return m;
 }
-const add = (color: number, opacity = 1): MeshBasicMaterial => new MeshBasicMaterial({ color, transparent: true, opacity, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, forceSinglePass: true, fog: false });
 
 export class AbilityView {
   readonly group = new Group();
@@ -41,23 +41,19 @@ export class AbilityView {
   private readonly stones: InstancedMesh;
   private readonly nails: InstancedMesh;
   private readonly spears: InstancedMesh;
-  private readonly rings: Array<{ mesh: Mesh; mat: MeshBasicMaterial }> = [];
-  private readonly fields: InstancedMesh;
-  private readonly strikes: Array<{ rim: Mesh; fill: Mesh }> = [];
   private readonly bolts: Array<{ mesh: Mesh; life: number }> = [];
   private readonly bottles: Mesh[] = [];
-  private readonly elites: Mesh[] = [];
   private readonly banner = new Group();
   private readonly cloth: Mesh;
-  private readonly bannerRing: Mesh;
   private readonly guard: Mesh;
+  private readonly guardMat: ShaderMaterial;
   private readonly spin: Mesh;
   private readonly spinMat: ShaderMaterial;
   private readonly aura: Sprite;
   private time = 0;
   private debt = 0;
 
-  constructor(private readonly emit: Emitters) {
+  constructor(private readonly emit: Emitters, private readonly marks: DangerMarks) {
     const inst = (geo: BufferGeometry, color: number): InstancedMesh => {
       const m = fxMesh(new InstancedMesh(geo, new MeshBasicMaterial({ color, fog: false }), SHOTS), 5);
       m.count = 0;
@@ -74,29 +70,6 @@ export class AbilityView {
     tip.translate(0, 0, 1.1);
     this.spears = inst(mergeTwo(spear, tip), 0xfff2d8);
 
-    for (let i = 0; i < RINGS; i++) {
-      const mat = add(0xffffff, 0);
-      const mesh = fxMesh(new Mesh(new RingGeometry(0.84, 1, 56), mat), 3);
-      mesh.rotation.x = -Math.PI / 2;
-      mesh.visible = false;
-      this.group.add(mesh);
-      this.rings.push({ mesh, mat });
-    }
-    const disc = new PlaneGeometry(2.5, 2.5);
-    disc.rotateX(-Math.PI / 2);
-    this.fields = fxMesh(new InstancedMesh(disc, new MeshBasicMaterial({ map: paintGlow('rgba(255,150,60,1)', 'rgba(255,60,10,0)'), transparent: true, blending: AdditiveBlending, depthWrite: false, fog: false }), FIELDS), 2);
-    this.fields.count = 0;
-    this.group.add(this.fields);
-    for (let i = 0; i < STRIKES; i++) {
-      const rim = fxMesh(new Mesh(new RingGeometry(0.9, 1, 40), add(0xff5a2a, 0.7)), 2);
-      const fill = fxMesh(new Mesh(new CircleGeometry(1, 32), add(0xff7a3a, 0.3)), 2);
-      for (const m of [rim, fill]) {
-        m.rotation.x = -Math.PI / 2;
-        m.visible = false;
-        this.group.add(m);
-      }
-      this.strikes.push({ rim, fill });
-    }
     for (let i = 0; i < BOLTS; i++) {
       const g = new BufferGeometry();
       g.setAttribute('position', new BufferAttribute(new Float32Array(9 * 2 * 3), 3));
@@ -124,14 +97,6 @@ export class AbilityView {
       this.group.add(b);
       this.bottles.push(b);
     }
-    for (let i = 0; i < ELITES; i++) {
-      const m = fxMesh(new Mesh(new RingGeometry(0.82, 1, 32), add(0xc98cff, 0.75)), 2);
-      m.rotation.x = -Math.PI / 2;
-      m.visible = false;
-      this.group.add(m);
-      this.elites.push(m);
-    }
-
     // Standarte: pole, red cloth with the ember mark, a wide ground ring.
     const pole = fxMesh(new Mesh(new CylinderGeometry(0.035, 0.045, 3, 6), new MeshBasicMaterial({ color: 0x8a6a48, fog: false })));
     pole.position.y = 1.5;
@@ -143,17 +108,26 @@ export class AbilityView {
     const back = mark.clone();
     back.position.z = -0.01;
     this.cloth.add(back);
-    this.bannerRing = fxMesh(new Mesh(new RingGeometry(0.965, 1, 72), add(0xf2d14b, 0.6)), 2);
-    this.bannerRing.rotation.x = -Math.PI / 2;
     const glow = fxMesh(new Sprite(new SpriteMaterial({ map: paintGlow('rgba(255,220,120,0.9)', 'rgba(255,170,60,0)'), blending: AdditiveBlending, depthWrite: false, transparent: true, fog: false })), 6);
     glow.position.y = 2.6;
     glow.scale.set(2.4, 2.4, 1);
-    this.banner.add(pole, this.cloth, this.bannerRing, glow);
+    this.banner.add(pole, this.cloth, glow);
     this.banner.visible = false;
     this.group.add(this.banner);
 
-    // Gullydeckel: a cover of light around the hero.
-    this.guard = fxMesh(new Mesh(new CylinderGeometry(0.95, 0.95, 1.7, 28, 1, true), add(0x9fb4c8, 0.22)), 4);
+    // Gullydeckel: a wall of light with the ribs and studs of a manhole cover, bright at the foot and the top edge.
+    this.guardMat = new ShaderMaterial({
+      uniforms: { time: { value: 0 }, fade: { value: 1 } },
+      vertexShader: 'varying vec2 vUv; varying float vEdge; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); vEdge = 1.0 - abs(dot(normalize(normalMatrix * normal), normalize(-mv.xyz))); gl_Position = projectionMatrix * mv; }',
+      fragmentShader: `uniform float time; uniform float fade; varying vec2 vUv; varying float vEdge;
+        void main(){ vec2 g = vec2(vUv.x * 12.0, vUv.y * 4.0), f = fract(g) - 0.5; float odd = mod(floor(g.x) + floor(g.y), 2.0);
+          float rib = smoothstep(0.17, 0.12, abs(mix(f.x, f.y, odd))) * smoothstep(0.42, 0.36, abs(mix(f.y, f.x, odd)));
+          float rims = smoothstep(0.93, 0.97, vUv.y) + smoothstep(0.05, 0.0, vUv.y) * 1.2, sweep = pow(1.0 - abs(fract(vUv.y - time * 0.6) - 0.5) * 2.0, 6.0);
+          float k = (0.05 + 0.22 * rib * (1.0 + sweep * 2.0) + 0.75 * rims + 0.3 * pow(vEdge, 3.0)) * fade;
+          gl_FragColor = vec4(vec3(0.62, 0.76, 0.95) * k, 1.0); }`,
+      blending: AdditiveBlending, premultipliedAlpha: true, transparent: true, depthWrite: false, side: DoubleSide,
+    });
+    this.guard = fxMesh(new Mesh(new CylinderGeometry(0.95, 0.95, 1.7, 28, 1, true), this.guardMat), 4);
     this.guard.visible = false;
     // Kreissäge: a turning blade trail.
     const sp = new RingGeometry(0.5, 1, 48, 1);
@@ -241,31 +215,17 @@ export class AbilityView {
     }
 
     // Shock rings grow with the sim and fade toward their end.
-    this.rings.forEach((r, i) => {
-      const k = a.shocks[i];
-      r.mesh.visible = !!k;
-      if (!k) return;
+    const M = this.marks;
+    for (const k of a.shocks) {
       const rr = Math.min(k.max, k.r + POWER.shock.speed * dt * alpha);
-      r.mesh.position.set(k.x, groundY(k.x, k.z) + 0.09, k.z);
-      r.mesh.scale.setScalar(rr);
-      r.mat.color.setHex(RING_COLOR[k.kind] ?? 0xffffff);
-      r.mat.opacity = 0.95 * (1 - (rr / k.max) ** 2.2);
-    });
+      if (rr > 0) M.wave(k.x, groundY(k.x, k.z) + 0.09, k.z, rr, 1 - (rr / k.max) ** 2.2, true, RING_COLOR[k.kind] ?? 0xffffff);
+    }
 
-    // Fire fields: a flickering glow on the ground, flames and embers above it.
-    let nf = 0;
+    // Fire fields: burning ground in gold (an enemy's fire is orange-red), flames and embers above it.
     this.debt = Math.min(40, this.debt + dt * 70);
     for (const f of a.fields) {
-      if (nf >= FIELDS) break;
-      const y = groundY(f.x, f.z);
-      const fade = Math.min(1, f.t * 2) * Math.min(1, (f.max - f.t) * 6 + 0.2);
-      m4.makeScale(f.r, 1, f.r).setPosition(f.x, y + 0.06, f.z);
-      this.fields.setMatrixAt(nf, m4);
-      this.fields.setColorAt(nf++, col.setScalar(fade * (0.75 + 0.25 * Math.sin(this.time * 13 + f.x * 3))));
+      M.pool(f.x, groundY(f.x, f.z) + 0.06, f.z, f.r, Math.min(1, f.t * 2) * Math.min(1, (f.max - f.t) * 6 + 0.2), true, 0xffa02a);
     }
-    this.fields.count = nf;
-    this.fields.instanceMatrix.needsUpdate = true;
-    if (this.fields.instanceColor) this.fields.instanceColor.needsUpdate = true;
     for (; this.debt >= 1 && a.fields.length > 0; this.debt--) {
       const f = a.fields[R.int(a.fields.length)]!;
       const ang = R.range(0, Math.PI * 2), d = Math.sqrt(R.next()) * f.r * 0.9;
@@ -275,17 +235,8 @@ export class AbilityView {
     }
     if (a.fields.length === 0) this.debt = 0;
 
-    // Sperrfeuer: the circle fills until the impact.
-    this.strikes.forEach((m, i) => {
-      const k = a.strikes[i];
-      m.rim.visible = m.fill.visible = !!k;
-      if (!k) return;
-      const y = groundY(k.x, k.z) + 0.07;
-      m.rim.position.set(k.x, y, k.z);
-      m.fill.position.set(k.x, y, k.z);
-      m.rim.scale.setScalar(k.r);
-      m.fill.scale.setScalar(k.r * Math.max(0.05, 1 - k.t / k.max));
-    });
+    // Sperrfeuer: a gold sight that closes until the impact, unlike anything an enemy marks.
+    for (const k of a.strikes) M.spot(k.x, groundY(k.x, k.z) + 0.07, k.z, k.r, Math.max(0, 1 - k.t / k.max), false, 1, 0xffb84a);
 
     this.bottles.forEach((m, i) => {
       const b = a.bottles[i];
@@ -308,17 +259,11 @@ export class AbilityView {
       b.mesh.visible = b.life > 0;
     }
 
-    let ne = 0;
     for (const e of s.enemies) {
-      if (!e.elite || e.state === 'dead' || ne >= ELITES) continue;
-      const m = this.elites[ne++]!;
+      if (!e.elite || e.state === 'dead') continue;
       const x = lerp(e.px, e.x, alpha), z = lerp(e.pz, e.z, alpha);
-      m.visible = true;
-      m.position.set(x, groundY(x, z) + 0.06, z);
-      m.scale.setScalar(e.def.radius * 1.9 * (1 + 0.06 * Math.sin(this.time * 5)));
-      (m.material as MeshBasicMaterial).color.setHex(ELITE_DEFS[e.elite].color);
+      M.ring(x, groundY(x, z) + 0.06, z, e.def.radius * 1.8, RING.elite, 0.85 + 0.15 * Math.sin(this.time * 5), this.time * 0.5, ELITE_DEFS[e.elite].color);
     }
-    for (let i = ne; i < ELITES; i++) this.elites[i]!.visible = false;
 
     // Burning and corroded bodies: embers rise off the flame, drops fall (the marks themselves: `status-fx.ts`).
     for (const e of s.enemies) {
@@ -336,9 +281,7 @@ export class AbilityView {
       this.banner.scale.set(1, rise * fall, 1);
       this.cloth.rotation.y = Math.sin(this.time * 3.1) * 0.35;
       this.cloth.scale.x = 1 + Math.sin(this.time * 7) * 0.05;
-      this.bannerRing.scale.setScalar(B.r);
-      this.bannerRing.position.y = 0.07;
-      (this.bannerRing.material as MeshBasicMaterial).opacity = (0.35 + 0.2 * Math.sin(this.time * 4)) * fall;
+      M.ring(B.x, y + 0.07, B.z, B.r * Math.min(1, rise), RING.banner, (0.75 + 0.15 * Math.sin(this.time * 3)) * fall, this.time * 0.08, 0xf2d14b);
       if (R.next() < dt * 14) {
         const ang = R.range(0, Math.PI * 2);
         E.glow(B.x + Math.sin(ang) * B.r, y + 0.1, B.z + Math.cos(ang) * B.r, 0, R.range(0.6, 1.6), 0, R.range(0.5, 1), 0.07, 5, 4, 1, -0.3, 0.5);
@@ -349,7 +292,8 @@ export class AbilityView {
     if (a.guard > 0) {
       this.guard.position.set(heroX, heroY + 0.9, heroZ);
       this.guard.rotation.y = this.time * 1.5;
-      (this.guard.material as MeshBasicMaterial).opacity = (0.16 + 0.07 * Math.sin(this.time * 9)) * Math.min(1, a.guard * 3);
+      this.guardMat.uniforms.time!.value = this.time;
+      this.guardMat.uniforms.fade!.value = Math.min(1, a.guard * 3);
     }
     this.spin.visible = a.spin > 0;
     if (a.spin > 0) {

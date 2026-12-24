@@ -2,6 +2,7 @@ import { AbilityView, type Emitters } from './abilities';
 import { ThreatView } from './threats';
 import { allWeaponAttacks } from '../data/combat';
 import type { ElementId, WeaponKindId } from '../data/items';
+import { DangerMarks } from './danger-marks';
 import { GroundMarks } from './ground-marks';
 import { StatusMarks } from './status-fx';
 // Effects: particles (fire, embers, sparks, dust), weapon smear, impact
@@ -349,6 +350,8 @@ export class Fx {
   private readonly threats: ThreatView;
   private readonly status: StatusMarks;
   private readonly marks = new GroundMarks();
+  /** What lies on the ground in a fight, of both sides: one draw call. */
+  private readonly danger = new DangerMarks();
   /** Whose turn it is among the near fires; runs on over the frames, so every one of them burns. */
   private fireTurn = 0;
 
@@ -361,14 +364,14 @@ export class Fx {
     this.abilities = new AbilityView({
       glow: (x, y, z, vx, vy, vz, life, size, r, g, b, gravity = 0, grow = 0.3) => this.glow.spawn({ x, y, z, vx, vy, vz, life, size, grow, r, g, b, gravity, drag: 1.5 }),
       dust: (x, y, z, vx, vy, vz, life, size, r, g, b) => this.dust.spawn({ x, y, z, vx, vy, vz, life, size, grow: 2, r, g, b, gravity: -0.3, drag: 3 }),
-    });
+    }, this.danger);
     const emit: Emitters = {
       glow: (x, y, z, vx, vy, vz, life, size, r, g, b, gravity = 0, grow = 0.3) => this.glow.spawn({ x, y, z, vx, vy, vz, life, size, grow, r, g, b, gravity, drag: 1.5 }),
       dust: (x, y, z, vx, vy, vz, life, size, r, g, b) => this.dust.spawn({ x, y, z, vx, vy, vz, life, size, grow: 2, r, g, b, gravity: -0.3, drag: 3 }),
     };
-    this.threats = new ThreatView(emit);
+    this.threats = new ThreatView(emit, this.danger);
     this.status = new StatusMarks(opts.statusGlow);
-    this.group.add(this.marks.mesh, this.status.mesh, this.glow.points, this.dust.points, this.smear.mesh, this.abilities.group, this.threats.group);
+    this.group.add(this.marks.mesh, this.danger.mesh, this.status.mesh, this.glow.points, this.dust.points, this.smear.mesh, this.abilities.group, this.threats.group);
     const flashTex = paintGlow('rgba(255,245,220,1)', 'rgba(255,170,90,0)');
     for (let i = 0; i < 8; i++) {
       const sprite = new Sprite(new SpriteMaterial({ map: flashTex, blending: AdditiveBlending, depthWrite: false, depthTest: false, transparent: true, opacity: 0 }));
@@ -493,9 +496,11 @@ export class Fx {
   update(sim: Sim, alpha: number, dt: number, frozen: boolean, pixelScale: number, heroY = 0, tipY = NaN): void {
     const hx = lerp(sim.player.px, sim.player.x, alpha);
     const hz = lerp(sim.player.pz, sim.player.z, alpha);
+    this.time += dt;
+    this.danger.begin(this.time);
     this.abilities.update(sim, alpha, dt, hx, heroY, hz);
     this.threats.update(sim, alpha, dt);
-    this.time += dt;
+    this.danger.end();
     this.status.update(sim, alpha, dt, this.time);
     this.marks.update(dt);
     // Fire and embers keep burning through hitstop: only the fight freezes.
