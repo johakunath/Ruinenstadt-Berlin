@@ -97,7 +97,7 @@ export function buildXhainWorld(materials: Materials, m: MapDef, lots: Lot[], mm
     const b = chunkOf(l.x, l.z);
     const y0 = l.walkUnder || l.kind === 'oberbaum' ? 0 : base(l.x, l.z, Math.max(l.hx, l.hz));
     const cut = cutOf(l), build = (): void => b.on(y0, () => b.wearLandmark(l, () => buildXLandmark(c, b, l)));
-    b.solid.captureOccluder(cut ? () => b.cut(cut.id, y0 + cut.h, build, landmarkCaps(l)) : build);
+    b.solid.captureOccluder(cut ? () => b.cut(cut.id, y0 + cut.h, build, landmarkCaps(l), l.kind === 'bethanien' ? 'plain' : 'hall') : build);
     if (l.kind === 'goerlitzer') buildGoerliYard(c, l);
   }
   if (m.id === 'xhain') dressLots(c, lots, lotCut);

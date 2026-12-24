@@ -1,8 +1,9 @@
 // Map buildings: block facades, caps, Altbau lots, loggias, balconies, roofs, walls and houses.
 
+import { flatRoof } from './flat-roof';
 import { BufferAttribute, BufferGeometry, type Material, Matrix4, ShapeUtils, SphereGeometry, Vector2, Vector3 } from 'three';
 import type { Facade, FacadeFeature, PlasterTone } from '../../data/courtyard';
-import { inPoly, type Lot, lotBoxesLocal, type LotFrame, lotOutlineLocal, lotToWorld, type MapDef, polyEdgeDist, type Pt, streetDist } from '../../data/map';
+import { type Lot, lotBoxesLocal, type LotFrame, lotOutlineLocal, lotToWorld, type MapDef, type Pt, streetDist } from '../../data/map';
 import { Rng } from '../../sim/math';
 import type { LitMaterial } from '../materials';
 import { balconyLife, buildAltbau, FLOOR_H, GROUND_H, PARAPET, partOf, Run, windowAt } from '../world';
@@ -150,11 +151,7 @@ export function buildAltbauLot(b: ChunkBuilder, l: Lot & { inner?: boolean }, m:
     b.geo(b.mm.tar, capGeo(loc, 0.03), m4, [0.6, 0.6, 0.6]);
     for (const q of lotBoxesLocal(l)) b.shadowBox(new Matrix4().makeRotationY(l.rot + q.turn).setPosition(...lotXZ(l, q.a, H / 2, q.b)), q.ha * 2, H, q.hb * 2);
   }
-  for (let i = 0; i < 2 + rng.int(3); i++) {
-    const ca = rng.range(-l.w / 2 + 1, l.w / 2 - 1), cb = rng.range(-l.d / 2 + 1, l.d / 2 - 1);
-    if (l.shape && !(inPoly(loc, ca, cb) && polyEdgeDist(loc, ca, cb) > 0.6)) continue;
-    b.box(b.mm.brick, m4.clone().multiply(new Matrix4().setPosition(ca, 0.7, cb)), 0.8, 1.4, 0.6, [0.8, 0.75, 0.7]);
-  }
+  flatRoof(b, l, m4, rng);
 }
 
 /** World position [x, y, z] of a point in the lot frame. */

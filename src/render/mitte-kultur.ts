@@ -25,6 +25,7 @@ import type { LitMaterial, Materials } from './materials';
 import { canvas, toTexture } from './paint';
 import { archHead, archWindow, cached, ENDS, frameOf, frustum, pane, SLOPES, sub, type Frame } from './landmarks';
 import { lp, type ChunkBuilder } from './map-world';
+import { bagStack, sandbagGeo } from './sandbag';
 import type { MCtx, RGB } from './mitte-world';
 
 type V3 = [number, number, number];
@@ -767,9 +768,7 @@ function checkpoint(c: MCtx, l: Landmark): void {
     b.box(M.lampGlass, F(bx + s * 0.95, BH + 0.9, bz + 0.62), 0.2, 0.14, 0.2);
   }
   // Sandbag wall in front, five courses, and two US flags beside it.
-  for (let row = 0; row < 5; row++) for (let i = 0; i < 3; i++) for (const z of [0.82, 1.3]) {
-    b.box(M.burlap, F(-1.12 + i * 0.47 + (row % 2) * 0.12 + rng.range(-0.03, 0.03), 0.13 + row * 0.25, z + rng.range(-0.03, 0.03), rng.range(-0.06, 0.06)), 0.46, 0.25, 0.46, SAND);
-  }
+  for (const z of [0.84, 1.24]) for (const { m, shade: g } of bagStack(1.5, 6, 61 + Math.round(z * 10), 1, 0)) b.geo(M.burlap, sandbagGeo(), F(-0.64, 0, z).multiply(m), [SAND[0] * g, SAND[1] * g, SAND[2] * g]);
   for (const [x, z] of [[-1.45, 1.42], [-1.45, 0.45]] as const) {
     b.box(M.iron, F(x, 1.5, z), 0.05, 3.0, 0.05, [0.7, 0.7, 0.7]);
     plate(b, A, R.flag, F(x, 2.55, z - 0.36, Math.PI / 2), 0.7, 0.45);

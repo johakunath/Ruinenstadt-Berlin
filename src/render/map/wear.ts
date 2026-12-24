@@ -221,15 +221,49 @@ void main() {
   float wDamp = 0.0;
   vec2 wSlope = vec2(0.0);`;
 
+/**
+ * Single paving slabs of the splat ground. `paving.webp` shows 10 x 10 slabs on 5 m, its joints half a slab off the
+ * origin; every slab gets its own shade, some sink on one side, crack or lose a corner, and in worn spots some are
+ * gone: earth and grass with a shaded rim. Uses `tG`, `tD` and `sw` of the ground splat.
+ */
+const SLABS = /* glsl */ `
+    {
+      vec2 g2 = wp / 0.5 - 0.5, id = floor(g2), q = fract(g2);
+      vec4 h4 = fract(sin(vec4(dot(id, vec2(127.1, 311.7)), dot(id, vec2(269.5, 183.3)), dot(id, vec2(419.2, 371.9)), dot(id, vec2(53.7, 97.3)))) * 43758.5);
+      float is = smoothstep(0.45, 0.8, sw.z), px = clamp(fwidth(g2.x) * 1.5, 0.01, 0.3);
+      // Worn spots are places, not single slabs: the coarse field decides how bad it gets.
+      float worn = smoothstep(0.6, 0.92, texture2D(uField, (id + 0.5) * 0.5 / ${FIELD_M.toFixed(1)} + 0.37).g);
+      vec2 dirn = normalize(h4.xy - 0.5 + 1e-3);
+      float tilt = dot(q - 0.5, dirn);
+      float edge = min(min(q.x, 1.0 - q.x), min(q.y, 1.0 - q.y));
+      float shade = 0.92 + 0.16 * h4.z + tilt * (0.06 + 0.4 * step(0.72, h4.w) * (0.2 + worn));
+      // A crack across the slab, bent once.
+      float cut = abs(dot(q - 0.5 + (h4.zw - 0.5) * 0.3, dirn) + 0.09 * abs(dot(q - 0.5, vec2(-dirn.y, dirn.x))) - 0.03);
+      float crack = (1.0 - smoothstep(0.012, 0.012 + px, cut)) * step(1.0 - 0.03 - 0.35 * worn, h4.y);
+      // A broken corner, or the whole slab gone.
+      vec2 c2 = vec2(h4.x > 0.5 ? q.x : 1.0 - q.x, h4.z > 0.5 ? q.y : 1.0 - q.y);
+      float corner = smoothstep(-px, px, 0.36 + 0.2 * h4.y - c2.x - c2.y * (0.8 + 0.5 * h4.w)) * step(1.0 - 0.015 - 0.25 * worn, h4.w);
+      float gone = max(step(1.0 - 0.003 - 0.5 * worn * worn, h4.x), corner) * smoothstep(0.0, px, edge + 0.02) * is;
+      // The dirt photo is red clay; under Berlin's slabs lies grey-brown sand.
+      vec3 sand = mix(tD.rgb, vec3(dot(tD.rgb, vec3(0.3, 0.6, 0.1))), 0.65) * vec3(1.12, 1.0, 0.8) * 1.15;
+      vec3 earth = mix(sand, tG.rgb * 0.95, smoothstep(0.35, 0.6, tG.g + (h4.z - 0.5) * 0.5));
+      // The rim towards the camera light is in shade: the bed lies lower than the slabs around it.
+      earth *= 0.6 + 0.4 * smoothstep(0.0, 0.22, min(q.y, q.x * 1.4));
+      diffuseColor.rgb *= mix(1.0, shade * (1.0 - 0.7 * crack), is);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.1, 0.13, 0.05), (1.0 - smoothstep(0.03, 0.03 + px + 0.04 * h4.y, edge)) * worn * is * 0.75);
+      diffuseColor.rgb = mix(diffuseColor.rgb, earth, gone);
+      hole = max(hole, gone * 0.6);
+    }`;
+
 /** `paved`: GLSL for the share of this pixel that can hold a puddle; `tar`: cracks, patches and potholes. */
-function groundWear(paved: string, tar: boolean): string {
+function groundWear(paved: string, tar: boolean, slabs = false): string {
   return /* glsl */ `#include <map_fragment>
   if (vWearUp > 0.99) {
     vec2 wp = vWearPos.xz;
     vec3 f = texture2D(uField, wp / ${FIELD_M.toFixed(1)}).rgb;
     float grain = dot(diffuseColor.rgb, vec3(0.33));
     float paved = ${paved};
-    float hole = 0.0;
+    float hole = 0.0;${slabs ? SLABS : ''}
     ${tar ? /* glsl */ `
     // Potholes: the asphalt broke away over the old cobbles; a dark lip, water in the deepest ones.
     float g = f.g + (grain - 0.2) * 0.08 + (f.b - 0.5) * 0.03;
@@ -324,7 +358,7 @@ export function wear(mat: LitMaterial, kind: 'tar' | 'stone' | 'splat' | 'water'
     let f = defs + shader.fragmentShader.replace('void main() {', HEAD);
     if (kind === 'water') f = f.replace('#include <map_fragment>', WATER_WEAR).replace('#include <roughnessmap_fragment>', WATER_ROUGH).replace('#include <metalnessmap_fragment>', WATER_METAL);
     else {
-      const body = groundWear(kind === 'splat' ? 'clamp(sw.z + sw.y * 0.9, 0.0, 1.0)' : '1.0', kind === 'tar');
+      const body = groundWear(kind === 'splat' ? 'clamp(sw.z + sw.y * 0.9, 0.0, 1.0)' : '1.0', kind === 'tar', kind === 'splat');
       // The splat already replaced its map chunk: append after its last line instead.
       f = kind === 'splat' ? f.replace('+ tL * sw.w;', `+ tL * sw.w;\n${body.replace('#include <map_fragment>', '')}`) : f.replace('#include <map_fragment>', body);
       f = f.replace('#include <roughnessmap_fragment>', ROUGH).replace('#include <metalnessmap_fragment>', METAL);

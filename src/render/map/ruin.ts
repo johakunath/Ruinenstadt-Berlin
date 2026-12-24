@@ -1,6 +1,7 @@
 // Ruined Altbau blocks: broken wall profiles, holes, rubble and `buildRuin`.
 
-import { Euler, IcosahedronGeometry, Matrix4, Vector3 } from 'three';
+import { rubbleHeap } from '../rubble';
+import { Euler, Matrix4, Vector3 } from 'three';
 import { inPoly, type Lot, lotBoxesLocal, lotOutlineLocal, lotPieces, lotToWorld, polyEdgeDist, type Pt } from '../../data/map';
 import { Rng } from '../../sim/math';
 import type { LitMaterial } from '../materials';
@@ -8,7 +9,6 @@ import { FLOOR_H, GROUND_H, PARAPET, Run } from '../world';
 import type { ChunkBuilder, RGB } from '../map-world';
 import { blockFacades, capGeo, Quads, type Side, TONES } from './buildings';
 
-const tmpScale = new Matrix4();
 
 type Profile = Array<[number, number]>;
 
@@ -355,13 +355,11 @@ export function buildRuin(b: ChunkBuilder, l: Lot): void {
   masonry.flush(b, b.mm.brickRuin);
   // Rubble: big heaps under the collapsed corners, smaller ones along the walls, loose bricks.
   const heap = (at: Matrix4, r: number, h: number): void => {
-    const g = rng.range(0.55, 0.8);
-    const geo = new IcosahedronGeometry(1, 0);
-    b.geo(b.mm.brickRuin, geo, at.clone().multiply(new Matrix4().makeRotationY(rng.range(0, 6)).setPosition(0, -h * 0.25, 0)).multiply(tmpScale.makeScale(r, h, r * rng.range(0.7, 1))), [g, g * 0.9, g * 0.85]);
-    for (let k = 0; k < 4; k++) {
-      const a = rng.range(0, Math.PI * 2), d = r * rng.range(0.4, 1.0);
-      b.box(rng.next() < 0.7 ? b.mm.brickRuin : plaster, at.clone().multiply(new Matrix4().makeRotationFromEuler(new Euler(rng.range(-0.5, 0.5), rng.range(0, 3), rng.range(-0.5, 0.5))).setPosition(Math.cos(a) * d, h * 0.35 * rng.next(), Math.sin(a) * d)),
-        rng.range(0.3, 0.8), rng.range(0.15, 0.35), rng.range(0.25, 0.5), [g, g * 0.92, g * 0.88]);
+    // The shared heap (`rubble.ts`) with the tone of a burnt ruin, squeezed or raised to `h`.
+    const e = new Matrix4().makeScale(1, Math.max(0.7, Math.min(1.5, h / (r * 0.6))), 1), base = at.clone().multiply(e);
+    for (const part of rubbleHeap(r, Math.floor(rng.next() * 1e6), 0.55)) {
+      const k = part.mat === 'wood' ? 0.6 : 0.88;
+      b.geo(part.mat === 'brick' ? b.mm.brickRuin : b.mm[part.mat], part.geo, base.clone().multiply(part.m), [part.tint[0] * k, part.tint[1] * k, part.tint[2] * k]);
     }
   };
   // Heaps stay inside the footprint (a, b in the lot frame).

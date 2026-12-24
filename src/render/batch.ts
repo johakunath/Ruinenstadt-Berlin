@@ -3,7 +3,7 @@
 import { Box3, BoxGeometry, BufferAttribute, BufferGeometry, Matrix4, Vector3, type Material, Mesh, MeshBasicMaterial } from 'three';
 import { OCCLUDER_LAYER } from './layers';
 
-type RGB = readonly [number, number, number];
+export type RGB = readonly [number, number, number];
 const WHITE: RGB = [1, 1, 1];
 const v = new Vector3();
 const n = new Vector3();

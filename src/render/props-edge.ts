@@ -10,7 +10,7 @@ import { BufferAttribute, BufferGeometry, CircleGeometry, CylinderGeometry, Dode
 import type { Facade, PlasterTone, Prop } from '../data/courtyard';
 import type { Rng } from '../sim/math';
 import { graffitiCell, ivyPatch } from './props-urban';
-import { blobGeo, cardGeo, fernRosette, fringe, mtx, plantMats } from './vegetation';
+import { blobGeo, cardGeo, fernRosette, fringe, mtx, plantMats, coat } from './vegetation';
 import { at, buildAltbau, buildProp, FLOOR_H, GROUND_H, PARAPET, Run, wallFace, windowAt, type Builder } from './world';
 
 type RGB = readonly [number, number, number];
@@ -246,8 +246,12 @@ function thicket(b: Builder, p: Prop, rng: Rng, jungle: boolean): void {
     const c = green(rng, jungle);
     // Core mass (dark), then lumps on its front and top.
     b.geo(pm.foliage, blobGeo(0), P.clone().multiply(mtx(x, h * 0.45, -1.6, rng.range(0, 6), 0, seg * 0.85, h * 0.62, 1.65)), mul(c, 0.5));
-    b.geo(pm.foliage, blobGeo(0), P.clone().multiply(mtx(x + rng.range(-0.3, 0.3), rng.range(0.7, 1.3), -0.62, rng.range(0, 6), 0, seg * 0.62, rng.range(0.75, 1.05), 0.6)), mul(c, 0.75));
-    b.geo(pm.foliage, blobGeo(0), P.clone().multiply(mtx(x + rng.range(-0.4, 0.4), h * rng.range(0.7, 0.85), -1.2, rng.range(0, 6), 0, seg * 0.7, h * 0.3, 1.1)), c);
+    const front = P.clone().multiply(mtx(x + rng.range(-0.3, 0.3), rng.range(0.7, 1.3), -0.62, rng.range(0, 6), 0, seg * 0.62, rng.range(0.75, 1.05), 0.6));
+    const top = P.clone().multiply(mtx(x + rng.range(-0.4, 0.4), h * rng.range(0.7, 0.85), -1.2, rng.range(0, 6), 0, seg * 0.7, h * 0.3, 1.1));
+    b.geo(pm.foliage, blobGeo(0), front, mul(c, 0.6));
+    b.geo(pm.foliage, blobGeo(0), top, mul(c, 0.75));
+    coat(b, front, mul(c, 0.8), 16);
+    coat(b, top, c, 22);
     fringe(b, P, x, h * 0.8, -0.9, 0.8, 2 + rng.int(2), c, rng, jungle && rng.next() < 0.5 ? 'bigLeaf' : 'leaves');
     fringe(b, P, x, 0.9, -0.45, 0.65, 1 + rng.int(2), c, rng);
     if (jungle && rng.next() < 0.6) fernRosette(b, P, x, -0.35, rng.range(1.2, 1.8), 4, [0.55, 0.78, 0.42], rng);
@@ -260,7 +264,9 @@ function thicket(b: Builder, p: Prop, rng: Rng, jungle: boolean): void {
     b.box(pm.bark, P.clone().multiply(mtx(t, hgt / 2, z, 0, rng.range(-0.08, 0.08), 1, 1, 1, rng.range(-0.08, 0.08))), 0.14, hgt, 0.14, birch ? g3(1.7) : jungle ? g3(0.6) : [0.62, 0.56, 0.52]);
     const c = green(rng, jungle);
     const r = rng.range(1, 1.6);
-    b.geo(pm.foliage, blobGeo(0), P.clone().multiply(mtx(t, hgt, z, rng.range(0, 6), 0, r, r * (birch ? 1.1 : 0.75), r)), c);
+    const crown = P.clone().multiply(mtx(t, hgt, z, rng.range(0, 6), 0, r, r * (birch ? 1.1 : 0.75), r));
+    b.geo(pm.foliage, blobGeo(0), crown.clone().multiply(new Matrix4().makeScale(0.86, 0.86, 0.86)), mul(c, 0.8));
+    coat(b, crown, c, 26);
     fringe(b, P, t, hgt, z, r * 0.9, 2, c, rng, jungle ? 'frond' : 'leaves');
     if (jungle && rng.next() < 0.6) for (let k = 0; k < 3; k++) b.cards.of(b.mats.ivy).add(cardGeo('leaves'), P.clone().multiply(mtx(t + rng.range(-0.8, 0.8), hgt - 1.6 - k * 1.1, z + 0.6, rng.range(-0.4, 0.4), 0, 0.5, 1.2, 1)), [0.6, 0.8, 0.5]);
   }
@@ -293,7 +299,8 @@ function edgeHedge(b: Builder, p: Prop, rng: Rng): void {
     }
     const h = rng.range(2.2, 2.7);
     const c = mul(base, rng.range(0.82, 1.1));
-    b.box(pm.foliage, P.clone().multiply(mtx(x, h / 2, -0.65 + rng.range(-0.05, 0.05), 0, rng.range(-0.03, 0.03), 1, 1, 1, rng.range(-0.02, 0.02))), seg + 0.1, h, 1.25, c, 1);
+    b.box(pm.foliage, P.clone().multiply(mtx(x, h / 2, -0.65 + rng.range(-0.05, 0.05), 0, rng.range(-0.03, 0.03), 1, 1, 1, rng.range(-0.02, 0.02))), seg + 0.1, h, 1.25, mul(c, 0.8), 1);
+    coat(b, P.clone().multiply(mtx(x, h * 0.5, -0.65, 0, 0, seg * 0.5, h * 0.5, 0.63)), c, 34, true);
     b.geo(pm.foliage, blobGeo(0), P.clone().multiply(mtx(x + rng.range(-0.2, 0.2), h, -0.65, rng.range(0, 6), 0, seg * 0.45, rng.range(0.15, 0.35), 0.6)), mul(c, 1.08));
     if (rng.next() < 0.6) fringe(b, P, x, h * rng.range(0.4, 0.9), -0.1, 0.45, 1 + rng.int(2), c, rng);
   }

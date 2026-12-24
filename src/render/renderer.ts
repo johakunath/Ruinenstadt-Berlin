@@ -1,5 +1,6 @@
 // Ties the scene together: world, characters, effects, camera, post-processing.
 // The sim knows nothing about this file; it reads sim state and events and draws them.
+import type { LidStyle } from './cut-rooms';
 import { setWind } from './wind';
 import { Drift } from './drift';
 import { ALEX_WEATHER, CHARLOTTENBURG_WEATHER, KOEPENICK_WEATHER, MITTE_WEATHER, Weather, WEDDING_WEATHER, XHAIN_WEATHER } from './weather';
@@ -68,6 +69,8 @@ export interface RendererOptions {
   boxShadows?: boolean;
   /** `?cut=off` / `?cut=<meters>`: V1 B cutaway off, or the Hinterhof cut height. */
   cut?: 'off' | number;
+  /** `?lid=`: what a cut building shows. */
+  lid?: LidStyle;
   /** `?lamp=real|fake`: head lamp as a spot light or as the haze and ground pool only (default: fake on Leistung). */
   lamp?: 'real' | 'fake';
   /** M11d: show each landmark once with a camera swing. */
@@ -283,7 +286,7 @@ export class GameRenderer {
     const materials = new Materials(opts.look, opts.profile);
     // The pickup models load beside the characters; they are in before the compile below.
     void loadPickups();
-    const world = opts.map ? buildMapWorld(materials, opts.map.def, opts.map.lots, opts.map.props, opts.map.breakables, { boxShadows: opts.boxShadows || opts.profile.boxShadows, cut: opts.cut, sky: opts.sky }) : buildWorld(materials);
+    const world = opts.map ? buildMapWorld(materials, opts.map.def, opts.map.lots, opts.map.props, opts.map.breakables, { boxShadows: opts.boxShadows || opts.profile.boxShadows, cut: opts.cut, lid: opts.lid, sky: opts.sky }) : buildWorld(materials);
     const assets = await loadCharacters(materials, opts.map?.def.id === 'alex' || (opts.mechs ?? false), opts.humans ?? true, opts.females ?? true, opts.bosses);
     const game = new GameRenderer(renderer, world, assets, materials, opts);
     // Every clothing piece visible for one compile, so equipping never compiles a shader mid-game;

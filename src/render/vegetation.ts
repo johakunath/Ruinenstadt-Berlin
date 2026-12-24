@@ -135,17 +135,20 @@ const coatCache = new Map<number, BufferGeometry>();
 /**
  * A coat of `n` leaf cards round the unit blob: instanced with the same matrix and tint as the clump it covers, it
  * turns the faceted ball into leaves. Normals point away from the middle (soft light over the whole clump), the
- * vertex colors darken the underside.
+ * vertex colors darken the underside. `boxy`: round a unit cube (half size 1) instead, for trimmed hedges.
  */
-export function leafCoat(n: number): BufferGeometry {
-  let g = coatCache.get(n);
+export function leafCoat(n: number, boxy = false): BufferGeometry {
+  const key = boxy ? -n : n;
+  let g = coatCache.get(key);
   if (g) return g;
   const pos: number[] = [], nor: number[] = [], uv: number[] = [], col: number[] = [], index: number[] = [];
   const rng = new Rng(97), card = cardGeo('leaves', false), cuv = card.getAttribute('uv'), v = new Vector3(), m = new Matrix4();
   for (let i = 0; i < n; i++) {
     // Even spread over the sphere without the lowest cap, which the camera never sees.
     const y = 1 - (i + 0.5) / n * 1.7, d = Math.sqrt(Math.max(0, 1 - y * y)), a = i * 2.399963 + rng.range(-0.2, 0.2), s = rng.range(0.7, 1);
-    m.compose(new Vector3(Math.sin(a) * d * 0.98, y * 0.98, Math.cos(a) * d * 0.98),
+    // Pushed out to the cube, a little inside its corners.
+    const out = 0.98 * (boxy ? Math.min(1.35, 1 / Math.max(Math.abs(y), Math.abs(Math.sin(a) * d), Math.abs(Math.cos(a) * d))) : 1);
+    m.compose(new Vector3(Math.sin(a) * d * out, y * out, Math.cos(a) * d * out),
       new Quaternion().setFromEuler(new Euler(-Math.asin(y) + rng.range(-0.75, 0.75), a + rng.range(-0.7, 0.7), rng.range(-3, 3), 'YXZ')), new Vector3(s, s, s));
     const shade = rng.range(0.82, 1.12);
     for (let k = 0; k < 4; k++) {
@@ -165,11 +168,21 @@ export function leafCoat(n: number): BufferGeometry {
   g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
   g.setAttribute('color', new BufferAttribute(new Float32Array(col), 3));
   g.setIndex(index);
-  coatCache.set(n, g);
+  coatCache.set(key, g);
   return g;
 }
+
 /** Leaf cards per crown clump. */
 export const COAT_CARDS: Record<Mats['profile']['id'], number> = { qualitaet: 34, ausgewogen: 18, leistung: 0 };
+
+/**
+ * Leaves over one clump of a merged plant (bush, thicket, hedge): `m` places the unit blob or cube it covers, `n` is
+ * the card count on Qualität, half of it on Ausgewogen. Same material as the loose leaf cards, so no extra draw.
+ */
+export function coat(b: Builder, m: Matrix4, c: RGB, n: number, boxy = false): void {
+  const k = Math.round((n * COAT_CARDS[b.mats.profile.id]) / COAT_CARDS.qualitaet);
+  if (k) b.cards.of(plantMats(b.mats).leaf).add(leafCoat(k, boxy), m, c);
+}
 
 const q = new Quaternion();
 const e = new Euler(0, 0, 0, 'YXZ');
@@ -236,8 +249,8 @@ export function buildBush(b: Builder, p: Prop, rng: Rng): void {
     const z = i ? rng.range(-0.3, 0.3) * w : 0;
     b.geo(pm.foliage, blobGeo(0), P.clone().multiply(mtx(x, h * 0.42, z, rng.range(0, 6), 0, w * 0.38, h * 0.42, w * 0.34)), tint(c, 0.55));
   }
-  // Same material as the loose cards below, so no extra draw. No random roll: the plants after it stay as they were.
-  if (COAT_CARDS[b.mats.profile.id]) b.cards.of(pm.leaf).add(leafCoat(12), P.clone().multiply(mtx(0, h * 0.45, 0, h * 9, 0, w * 0.44, h * 0.46, w * 0.42)), tint(c, 0.95));
+  // No random roll: the plants after it stay as they were.
+  coat(b, P.clone().multiply(mtx(0, h * 0.45, 0, h * 9, 0, w * 0.44, h * 0.46, w * 0.42)), tint(c, 0.95), 16);
   const n = 6 + rng.int(4);
   const a0 = rng.range(0, Math.PI * 2);
   for (let i = 0; i < n; i++) {
@@ -262,12 +275,13 @@ export function buildTopiary(b: Builder, p: Prop, rng: Rng): void {
   if (form < 0.45) {
     const r = 0.55 * s;
     b.geo(pm.foliage, blobGeo(1), P.clone().multiply(mtx(0, r * 0.95, 0, rng.range(0, 6), rng.range(-0.08, 0.08), r, r * 0.92, r)), c);
-    if (COAT_CARDS[b.mats.profile.id]) b.cards.of(pm.leaf).add(leafCoat(24), P.clone().multiply(mtx(0, r * 0.95, 0, s * 9, 0, r)), c);
+    coat(b, P.clone().multiply(mtx(0, r * 0.95, 0, s * 9, 0, r)), c, 28);
     fringe(b, P, 0, r, 0, r * 0.75, 2 + rng.int(2), c, rng);
   } else if (form < 0.8) {
     const w = 0.9 * s;
     const h = rng.range(0.7, 1) * s;
     b.box(pm.foliage, P.clone().multiply(mtx(0, h / 2, 0, rng.range(-0.06, 0.06), 0, 1, 1, 1, rng.range(-0.04, 0.04))), w, h, w * rng.range(0.8, 1), c, 1);
+    coat(b, P.clone().multiply(mtx(0, h * 0.5, 0, 0, 0, w * 0.5, h * 0.5, w * 0.45)), c, 30, true);
     // Rounded, overgrown top.
     b.geo(pm.foliage, blobGeo(0), P.clone().multiply(mtx(rng.range(-0.1, 0.1), h * 0.95, 0, rng.range(0, 6), 0, w * 0.45, h * 0.18, w * 0.42)), tint(c, 1.08));
     fringe(b, P, 0, h, 0, w * 0.45, 2, c, rng);
@@ -277,6 +291,8 @@ export function buildTopiary(b: Builder, p: Prop, rng: Rng): void {
     const g = new CylinderGeometry(0.02, 0.42 * s, h, 7, 2);
     g.translate(0, h / 2, 0);
     b.geo(pm.foliage, g, P.clone().multiply(mtx(0, 0, 0, 0, rng.range(-0.05, 0.05), 1, 1, 1, rng.range(-0.05, 0.05))), tint(c, 0.75));
+    // Three rings of leaves, smaller towards the tip.
+    for (let i = 0; i < 3; i++) coat(b, P.clone().multiply(mtx(0, h * (0.2 + i * 0.26), 0, i * 1.3, 0, 0.36 * s * (1 - i * 0.28), h * 0.2, 0.36 * s * (1 - i * 0.28))), tint(c, 0.8 + i * 0.08), 12);
     fringe(b, P, 0, h * 0.45, 0, 0.35 * s, 3, tint(c, 0.8), rng);
   }
 }
@@ -298,6 +314,7 @@ export function buildHedge(b: Builder, p: Prop, rng: Rng): void {
     const dead = rng.next() < 0.1;
     const k: RGB = dead ? [0.95, 0.72, 0.45] : tint(c, rng.range(0.85, 1.1));
     b.box(pm.foliage, P.clone().multiply(mtx(x, h / 2, rng.range(-0.05, 0.05), rng.range(-0.03, 0.03), 0, 1, 1, 1, rng.range(-0.02, 0.02))), seg + 0.12, h, rng.range(0.78, 0.9), k, 1);
+    coat(b, P.clone().multiply(mtx(x, h * 0.5, 0, 0, 0, seg * 0.5, h * 0.5, 0.42)), k, 26, true);
     if (rng.next() < 0.7) b.geo(pm.foliage, blobGeo(0), P.clone().multiply(mtx(x + rng.range(-0.3, 0.3), h, 0, rng.range(0, 6), 0, seg * 0.4, rng.range(0.12, 0.3), 0.42)), tint(k, 1.08));
     if (rng.next() < 0.5) fringe(b, P, x, h + 0.1, 0, 0.45, 1 + rng.int(2), k, rng);
   }

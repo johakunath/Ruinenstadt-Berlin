@@ -12,12 +12,13 @@ import { buildTurmView, buildTurmWorld, makeTurmMats } from './turm-world';
 import { buildLandmark, landmarkCutCaps } from './landmarks';
 import { makeLandmarkFinishes } from './landmark-finishes';
 import { LandmarkWear, makeLandmarkWearMaterial, type WearOptions } from './landmark-wear';
-import { areaAt, edgeBackdrop, edgeRuns, heightAt, inPoly, type Landmark, lineDist, type Lot, type MapDef, type Pt } from '../data/map';
+import { areaAt, edgeBackdrop, edgeRuns, heightAt, inPoly, type Landmark, lineDist, type Lot, lotBoxesLocal, lotToWorld, type MapDef, type Pt } from '../data/map';
 import { Rng } from '../sim/math';
 import type { BreakableDef } from '../sim/breakables';
 import { type RestArea, restAt } from '../sim/rest';
 import { spatiRest } from '../data/spati';
 import { BatchSet } from './batch';
+import { cutRooms, type LidStyle, type RoomKind } from './cut-rooms';
 import { Cutaway } from './cutaway';
 import { type CutPart, cutPlan, lotBodies, rectPoly } from '../data/cut';
 import { buildXhainWorld, XHAIN_KINDS } from './xhain-world';
@@ -137,16 +138,27 @@ export class ChunkBuilder extends Builder {
 
   /**
    * V1 B cutaway: builds `fn` as part `part`, clipped at world height `y` in the solid, card and glow
-   * batches and the shadow casters; `caps` (convex ground polygons) become dark lids at `y`, shown only
-   * while the part is cut. Call inside `solid.captureOccluder`.
+   * batches and the shadow casters; `caps` (convex ground polygons) become open rooms below `y`
+   * (`cut-rooms.ts`), shown only while the part is cut. Call inside `solid.captureOccluder`.
    */
-  cut(part: number, y: number, fn: () => void, caps: readonly (readonly Pt[])[] = []): void {
+  cut(part: number, y: number, fn: () => void, caps: readonly (readonly Pt[])[] = [], rooms: RoomKind = 'home'): void {
     const boxes = this.shadowBoxes.length, lids = this.lids.length;
-    const lid = (): void => { for (const p of [...caps, ...this.lids.splice(lids)]) this.solid.of(this.mm.tar).add(cutCapGeo(p, y + 0.01), IDENTITY, CAP_TINT); };
+    const lid = (): void => {
+      for (const p of [...caps, ...this.lids.splice(lids)]) {
+        const sheets = cutRooms(p, y + 0.01, Math.round(p[0]![0] * 31 + p[0]![1] * 17) >>> 0, this.lidStyle, rooms);
+        if (sheets) for (const [mat, g] of sheets) this.solid.of(mat === 'stucco' && this.lidPlaster ? this.mm.plaster['cream']! : this.mm[mat]).add(g, IDENTITY);
+        else this.solid.of(this.mm.tar).add(cutCapGeo(p, y + 0.01), IDENTITY, CAP_TINT);
+      }
+    };
     this.cutAt = y;
     try { this.solid.cut(part, y, () => this.cards.cut(part, y, () => this.glows.cut(part, y, fn)), lid); } finally { this.cutAt = null; }
     for (let i = boxes; i < this.shadowBoxes.length; i++) this.shadowBoxes[i]!.cut = { part, y };
   }
+
+  /** `?lid=`: what a cut building shows (`cut-rooms.ts`). */
+  lidStyle: LidStyle = 'rooms';
+  /** Alexanderplatz: its stucco is a panel with a stripe, the rooms take plain plaster. */
+  lidPlaster = false;
 
   /** While a cut part is built: its world cut height; builders of open shells add their own lids (`lids`). */
   cutAt: number | null = null;
@@ -236,14 +248,16 @@ function cutCapGeo(poly: readonly Pt[], y: number): BufferGeometry {
   return g;
 }
 
-/** Cap polygons of a lot (main body and wing). Ruins are open shells: `buildRuin` lids its own wall tops. */
+/** Cap polygons of a lot (its footprint boxes and the wing). Ruins are open shells: `buildRuin` lids its own wall tops. */
 function lotCaps(l: Lot): Pt[][] {
-  return l.ruin ? [] : lotBodies(l).map(({ rect }) => rectPoly(rect));
+  if (l.ruin) return [];
+  const main = lotBoxesLocal(l).map((q) => { const [x, z] = lotToWorld(l, q.a, q.b); return rectPoly({ x, z, rot: l.rot + q.turn, hw: q.ha, hd: q.hb }); });
+  return [...main, ...lotBodies(l).slice(1).map(({ rect }) => rectPoly(rect))];
 }
 
 // ---------------------------------------------------------------- assembly
 
-export function buildMapWorld(materials: Materials, m: MapDef, lots: Lot[], props: Prop[], breakables: BreakableDef[] = [], opts: { boxShadows?: boolean; cut?: 'off' | number; sky?: Sky } = {}): World {
+export function buildMapWorld(materials: Materials, m: MapDef, lots: Lot[], props: Prop[], breakables: BreakableDef[] = [], opts: { boxShadows?: boolean; cut?: 'off' | number; lid?: LidStyle; sky?: Sky } = {}): World {
   const sky = opts.sky ?? NIGHT_SKY;
   glowScale = sky.lamps;
   setPropEra(m.id === 'charlottenburg' ? 1920 : null);
@@ -323,6 +337,8 @@ export function buildMapWorld(materials: Materials, m: MapDef, lots: Lot[], prop
       const chosen = railMats && railRuns.some(v => lineDist(v.pts, cx, cz) <= CHUNK * Math.SQRT1_2 + v.width / 2)
         ? railMats : mats;
       chunks.set(k, (b = new ChunkBuilder(chosen)));
+      if (opts.lid) b.lidStyle = opts.lid;
+      b.lidPlaster = m.id === 'alex';
     }
     return b;
   };
@@ -420,7 +436,7 @@ export function buildMapWorld(materials: Materials, m: MapDef, lots: Lot[], prop
         else buildLandmark(b, l);
       }, m.id === 'charlottenburg' ? CHARLOTTENBURG_WEAR : undefined);
     });
-    b.solid.captureOccluder(cut ? () => b.cut(cut.id, y0 + cut.h, build, landmarkCutCaps(l) ?? [rectPoly({ x: l.x, z: l.z, rot: l.rot, hw: l.hx, hd: l.hz })]) : build);
+    b.solid.captureOccluder(cut ? () => b.cut(cut.id, y0 + cut.h, build, landmarkCutCaps(l) ?? [rectPoly({ x: l.x, z: l.z, rot: l.rot, hw: l.hx, hd: l.hz })], l.kind === 'schloss' || l.kind === 'mueggelturm' ? 'plain' : 'hall') : build);
   }
   const rng = new Rng(m.seed);
   const instanced = new Set(breakables.map((d) => d.prop));

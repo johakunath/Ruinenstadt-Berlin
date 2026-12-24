@@ -1,6 +1,8 @@
 // Builds the Köpenick courtyard from `src/data/courtyard.ts`: facades, Späti, props, lights.
 // Everything is code-built geometry with painted textures (plan-3d.md › Style: closing the gap).
+import { rubbleHeap } from './rubble';
 import { bagStack, sandbagGeo } from './sandbag';
+import { buildDeadLamp, buildLantern } from './street-lamp';
 import { sway } from './wind';
 import {
   BoxGeometry, BufferAttribute, CircleGeometry, Euler, Color, ConeGeometry, CylinderGeometry, DirectionalLight, DodecahedronGeometry, DoubleSide, OctahedronGeometry,
@@ -869,12 +871,7 @@ export function buildProp(b: Builder, p: Prop, rng: Rng): void {
       break;
     }
     case 'lantern': {
-      b.geo(m.iron, new CylinderGeometry(0.16, 0.2, 0.55, 8), at(p, 0, 0.275, 0));
-      b.geo(m.iron, new CylinderGeometry(0.06, 0.08, 2.5, 8), at(p, 0, 1.75, 0));
-      b.geo(m.iron, new CylinderGeometry(0.2, 0.08, 0.14, 6), at(p, 0, 3.02, 0));
-      b.geo(m.lampGlass, new CylinderGeometry(0.24, 0.17, 0.42, 6), at(p, 0, 3.3, 0));
-      b.geo(m.iron, new ConeGeometry(0.32, 0.26, 6), at(p, 0, 3.64, 0));
-      b.geo(m.iron, new SphereGeometry(0.05, 6, 5), at(p, 0, 3.8, 0));
+      buildLantern(b, at(p));
       b.light(new Vector3(p.x, 3.25, p.z), 0xffb060, 34 * p.size, 13 * Math.sqrt(p.size), 0.08, 6.5 * Math.sqrt(p.size), { halo: 0.75 });
       b.shadowBox(at(p, 0, 1.6, 0), 0.14, 3.2, 0.14);
       break;
@@ -939,20 +936,8 @@ export function buildProp(b: Builder, p: Prop, rng: Rng): void {
       break;
     }
     case 'rubble': {
-      const chunk = new DodecahedronGeometry(0.5, 0);
-      const n = Math.round(22 * p.size);
-      for (let i = 0; i < n; i++) {
-        const a = rng.range(0, Math.PI * 2);
-        const r = Math.sqrt(rng.next()) * p.size * 1.15;
-        const hgt = Math.max(0, 1 - r / (p.size * 1.15)) * p.size * 0.75;
-        const g = rng.range(0.6, 1);
-        if (rng.next() < 0.55) {
-          b.box(m.brick, at(p, Math.cos(a) * r, 0.1 + hgt * rng.range(0.3, 1), Math.sin(a) * r, rng.range(-0.6, 0.6), rng.range(0, 3), rng.range(-0.6, 0.6)), rng.range(0.25, 0.6), rng.range(0.12, 0.3), rng.range(0.2, 0.4), [g, g * 0.95, g * 0.9]);
-        } else {
-          const s = rng.range(0.3, 0.75);
-          b.geo(m.stucco, chunk, at(p, Math.cos(a) * r, 0.12 + hgt * rng.range(0.3, 0.9), Math.sin(a) * r, rng.range(0, 3), rng.range(0, 3)).multiply(tmpScale.makeScale(s, s * 0.6, s)), [g * 0.75, g * 0.75, g * 0.72]);
-        }
-      }
+      const base = at(p);
+      for (const part of rubbleHeap(p.size, Math.round(p.x * 31 + p.z * 17) >>> 0)) b.geo(m[part.mat], part.geo, base.clone().multiply(part.m), part.tint);
       break;
     }
     case 'planks': {
@@ -966,11 +951,7 @@ export function buildProp(b: Builder, p: Prop, rng: Rng): void {
       buildCar(b, p, rng);
       break;
     case 'lampBroken': {
-      // Dead street lamp: bent mast, smashed head, no light.
-      b.geo(m.iron, new CylinderGeometry(0.16, 0.2, 0.55, 8), at(p, 0, 0.275, 0));
-      const lean = rng.range(0.12, 0.35);
-      b.geo(m.iron, new CylinderGeometry(0.06, 0.08, 2.5, 8), at(p, 0, 1.75, 0, lean, 0, 0).multiply(new Matrix4().makeTranslation(0, 0, 0)));
-      b.geo(m.iron, new ConeGeometry(0.32, 0.26, 6), at(p, 0, 2.95 - lean, Math.sin(lean) * 1.3, lean + 0.5, 0, 0), [0.7, 0.7, 0.7]);
+      buildDeadLamp(b, at(p), Math.abs(Math.round(p.x * 7 + p.z * 3)) % 3, rng);
       b.shadowBox(at(p, 0, 1.6, 0), 0.14, 3.0, 0.14);
       break;
     }

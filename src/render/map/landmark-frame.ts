@@ -1,5 +1,6 @@
 // Landmark frame helpers (`lm`, `lp`, stepped gables) and the Späti.
 
+import { spatiRoof } from './flat-roof';
 import { Matrix4, PlaneGeometry, Vector3 } from 'three';
 import type { Landmark } from '../../data/map';
 import { Rng } from '../../sim/math';
@@ -96,5 +97,5 @@ export function buildSpati(b: ChunkBuilder, up: ChunkBuilder, l: Landmark): void
     for (let x = -1.2; x <= 1.2; x += 0.3) up.box(M.iron, lm(l, side * 3.4 + x, 1.7, d / 2 + 0.07), 0.04, 1.0, 0.04);
   }
   up.box(M.tar, lm(l, 0, H + 0.12, 0), w + 0.4, 0.24, d + 0.4, [0.6, 0.6, 0.6]);
-  up.box(M.rust, lm(l, 2.5, H + 0.6, -1.5), 1.2, 0.7, 0.9, [0.8, 0.8, 0.8]);
+  spatiRoof(up, lm(l, 0, H + 0.24, 0), w + 0.4, d + 0.4, rng);
 }

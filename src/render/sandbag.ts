@@ -27,13 +27,16 @@ export function sandbagGeo(): BufferGeometry {
   return (bag = g);
 }
 
-/** A free-standing wall: bags along x, headers and stretchers staggered, `rows` high, each bag a little off. */
-export function bagStack(length: number, rows: number, seed: number): Array<{ m: Matrix4; shade: number }> {
+/**
+ * A free-standing wall: bags along x, headers and stretchers staggered, `rows` high, each bag a little off. `thick`:
+ * bags behind one another; `step`: how many bags shorter each row is (0 keeps the ends upright, for a built wall).
+ */
+export function bagStack(length: number, rows: number, seed: number, thick = 2, step = 1): Array<{ m: Matrix4; shade: number }> {
   const rng = new Rng(seed), out: Array<{ m: Matrix4; shade: number }> = [];
   const m4 = new Matrix4();
   for (let r = 0; r < rows; r++) {
     // Each row is half a bag shorter, so the wall steps down at both ends.
-    const span = length - r * BAG.w, n = Math.max(1, Math.round(span / (BAG.w * 0.96))), deep = r < rows - 1 ? 2 : 1;
+    const span = length - (step ? r * BAG.w * step : (r % 2) * BAG.w * 0.5), n = Math.max(1, Math.round(span / (BAG.w * 0.96))), deep = step && r === rows - 1 ? 1 : thick;
     for (let i = 0; i < n; i++) for (let k = 0; k < deep; k++) {
       const x = ((i + 0.5) / n - 0.5) * span + rng.range(-0.03, 0.03), z = (k - (deep - 1) / 2) * BAG.d * 0.92 + rng.range(-0.025, 0.025);
       const m = new Matrix4().makeTranslation(x, r * BAG.h * 0.84, z).multiply(m4.makeRotationY(rng.range(-0.09, 0.09) + (rng.next() < 0.5 ? Math.PI : 0)));

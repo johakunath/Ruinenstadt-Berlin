@@ -37,7 +37,7 @@ Why B3: the same index buffer is drawn by every pass, so beauty, normal/depth pr
 | Contour mask | The mask mesh carries the same cut ranges; its per-object box is clamped to the cut height while cut (no wasted mask passes while the hero stands in the yard) |
 | `Cutaway` (`src/render/cutaway.ts`) | Registers meshes with cut ranges, keeps the original indices, `set(part, on)` blanks or restores (`index.addUpdateRange`), `update(x, z)` runs the zones. Called from `World.follow` |
 | `ChunkBuilder.cut` (`map-world.ts`) | Wraps `solid`, `cards`, `glows` and the shadow caster boxes pushed inside. Used for flagged lots (lot and wing together) and flagged landmarks (`xhain-world.ts`) |
-| Caps | Dark (vertex colour about 0.1) quads in the existing `tar` material at the cut height: lot and wing rectangles; landmarks list their rectangles next to the builder; ruins get 0.4 m lids only where a wall still stands at the cut height (they are open shells) |
+| Caps | Since K3 open rooms (`src/render/cut-rooms.ts`, `docs/tasks/k3-ruins-roofs.md`); the lid below remains as fallback and `?lid=black`. Dark (vertex colour about 0.1) quads in the existing `tar` material at the cut height: lot and wing rectangles; landmarks list their rectangles next to the builder; ruins get 0.4 m lids only where a wall still stands at the cut height (they are open shells) |
 | Not cut | Light spots (count stays constant), ground glow decals, props, trees, yard `wall` props (follow-up if the screenshots ask for it) |
 | URL | `?cut=off` disables, `?cut=<meters>` overrides the yard height (look test) |
 | Transition | Instant (Johannes: hard cut, no fade) |
@@ -49,7 +49,7 @@ Why B3: the same index buffer is drawn by every pass, so beauty, normal/depth pr
 - Built as specified: `src/data/cut.ts`, `BatchSet.cut` and clipping in `src/render/batch.ts`, `src/render/cutaway.ts`, `ChunkBuilder.cut`, caps, `?cut=off`, `?cut=<m>`. Tests: `cut.test.ts`, `batch-cut.test.ts`, `cutaway.test.ts`. `npm run check` and the smoke test pass.
 - Xhain: 12 zones (10 Hinterhöfe, Thomaskirche, Bethanien), 40 cut parts. Köpenick: its Hinterhöfe. Cost at a courtyard spot: draw calls equal with and without (530), about 2 % more triangles from clip splits and caps.
 - Proof: `docs/proof/v1b/`. Uncut, the camera sits inside St. Thomas; cut, the square behind it is free. In the yard the 1.2 m cut shows hero and ground; at 4.3 m (`hinterhof-cut-4.3.png`) the stub still hides her.
-- **Johannes decides:** yard cut height 1.2 m (built) or 4.3 m as in the mockup (`CUT.yard`); whether the near-black caps read as cut buildings or as holes (`CAP_TINT` in `map-world.ts`). Check 6 in `docs/tasks/pt-hardware-checks.md`.
+- **Johannes decides:** yard cut height 1.2 m (built) or 4.3 m as in the mockup (`CUT.yard`); the look of the cut: rooms (K3, built), `?lid=flat` or `?lid=black`. Check 6 in `docs/tasks/pt-hardware-checks.md`.
 - Known: the church's shadow caster is one footprint box, so its stub throws a rectangular shadow. Yard `wall` props are not cut. Oberbaum towers not flagged (`Landmark.cut` in `src/data/xhain.ts`).
 - Reused from 2D: the trigger idea of `js/render.js` (objects in front of the player react, parts of one landmark together); not its alpha fade.
 - Next use of the engine: any lot or landmark, via `Landmark.cut` or a new zone rule in `cutPlan`.
