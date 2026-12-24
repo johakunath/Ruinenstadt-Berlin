@@ -351,7 +351,7 @@ export class Fx {
   private readonly status: StatusMarks;
   private readonly marks = new GroundMarks();
   /** What lies on the ground in a fight, of both sides: one draw call. */
-  private readonly danger = new DangerMarks();
+  readonly danger = new DangerMarks();
   /** Whose turn it is among the near fires; runs on over the frames, so every one of them burns. */
   private fireTurn = 0;
 
@@ -371,7 +371,7 @@ export class Fx {
     };
     this.threats = new ThreatView(emit, this.danger);
     this.status = new StatusMarks(opts.statusGlow);
-    this.group.add(this.marks.mesh, this.danger.mesh, this.status.mesh, this.glow.points, this.dust.points, this.smear.mesh, this.abilities.group, this.threats.group);
+    this.group.add(this.marks.mesh, this.danger.mesh, this.danger.through, this.status.mesh, this.glow.points, this.dust.points, this.smear.mesh, this.abilities.group, this.threats.group);
     const flashTex = paintGlow('rgba(255,245,220,1)', 'rgba(255,170,90,0)');
     for (let i = 0; i < 8; i++) {
       const sprite = new Sprite(new SpriteMaterial({ map: flashTex, blending: AdditiveBlending, depthWrite: false, depthTest: false, transparent: true, opacity: 0 }));

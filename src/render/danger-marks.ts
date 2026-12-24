@@ -2,11 +2,13 @@
 // ground, the arc of a normal blow, roar rings, searchlight spots and the rings under bodies. One instanced quad per mark, all in ONE draw call, drawn in the shader in metres, so a line is as wide on a
 // small circle as on a big one. The shape shown is exactly the area that hits (`src/sim/threats.ts`).
 // Blending adds light and darkens the ground below, so a mark reads on bright paving as well as at night.
-import { AddEquation, Color, CustomBlending, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Matrix4, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, ShaderMaterial, Vector3, ZeroFactor } from 'three';
+import { AddEquation, type Box3, Color, CustomBlending, DynamicDrawUsage, GreaterDepth, InstancedBufferAttribute, InstancedMesh, Matrix4, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, ShaderMaterial, Vector3, ZeroFactor } from 'three';
 import type { ZoneKind } from '../sim/threats';
 import { FX_LAYER } from './layers';
 
 export const MAX_MARKS = 220;
+/** Giant bosses whose bodies marks shine through at once (K17). */
+export const GIANTS = 3;
 /** Room round a shape for its glow, metres. */
 const PAD = 0.35;
 export const SHAPE = { circle: 0, sector: 1, rush: 2, ray: 3, pool: 4, arc: 5, wave: 6, spot: 7, ring: 8 } as const;
@@ -28,12 +30,18 @@ const VERT = /* glsl */ `
   varying vec4 vSize;
   varying vec3 vColor;
   varying vec2 vP;
+  #ifdef THROUGH
+  varying vec3 vWorld;
+  #endif
   void main() {
     vMark = aMark;
     vSize = aSize;
     vColor = aColor;
     vP = position.xz * vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[2].xyz)) + vec2(0.0, aSize.w);
     gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+    #ifdef THROUGH
+    vWorld = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;
+    #endif
   }`;
 
 const FRAG = /* glsl */ `
@@ -44,6 +52,19 @@ const FRAG = /* glsl */ `
   varying vec4 vSize;
   varying vec3 vColor;
   varying vec2 vP;
+  #ifdef THROUGH
+  // Only what a giant's box hides from the camera: the line of sight has to cross it.
+  varying vec3 vWorld;
+  uniform vec3 lo[${GIANTS}], hi[${GIANTS}];
+  bool behindGiant() {
+    vec3 d = vWorld - cameraPosition;
+    for (int i = 0; i < ${GIANTS}; i++) {
+      vec3 a = (lo[i] - cameraPosition) / d, b = (hi[i] - cameraPosition) / d, n = min(a, b), f = max(a, b);
+      if (hi[i].x > lo[i].x && max(max(n.x, n.y), n.z) < min(min(min(f.x, f.y), f.z), 1.0)) return true;
+    }
+    return false;
+  }
+  #endif
   float cell(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }
   float noise(vec2 p) {
     vec2 i = floor(p), f = fract(p);
@@ -51,6 +72,9 @@ const FRAG = /* glsl */ `
     return mix(mix(cell(i), cell(i + vec2(1, 0)), f.x), mix(cell(i + vec2(0, 1)), cell(i + vec2(1, 1)), f.x), f.y);
   }
   void main() {
+    #ifdef THROUGH
+    if (!behindGiant()) discard;
+    #endif
     float shape = vMark.x, style = vMark.y, k = vMark.z, live = vSize.z;
     vec2 p = vP, q = vP + vMark.w * 3.7;
     float r = length(p), px = max(fwidth(p.x), fwidth(p.y)) * 1.2;
@@ -193,6 +217,9 @@ const FRAG = /* glsl */ `
       dark = (0.3 + 0.12 * k) * inside + 0.35 * line;
       light *= 1.0 - smoothstep(${(PAD * 0.55).toFixed(3)}, ${PAD.toFixed(3)}, edge);
     }
+    #ifdef THROUGH
+    light *= 0.6; dark = min(0.8, dark * 0.75 + light * 0.45);
+    #endif
     if (light + dark < 0.004) discard;
     gl_FragColor = vec4(mix(vColor, vec3(1.0, 0.8, 0.52), clamp(white, 0.0, 1.0)) * light, dark);
   }`;
@@ -204,10 +231,15 @@ const scl = new Vector3();
 /** One for the whole fight: `Fx` begins and ends the frame, `ThreatView` (enemies) and `AbilityView` (hero) add to it. */
 export class DangerMarks {
   readonly mesh: InstancedMesh;
+  /** The same marks once more, fainter, where a giant boss hides them (K17); drawn only while one lives. */
+  readonly through: InstancedMesh;
   private readonly mark = new InstancedBufferAttribute(new Float32Array(MAX_MARKS * 4), 4).setUsage(DynamicDrawUsage);
   private readonly size = new InstancedBufferAttribute(new Float32Array(MAX_MARKS * 4), 4).setUsage(DynamicDrawUsage);
   private readonly color = new InstancedBufferAttribute(new Float32Array(MAX_MARKS * 3), 3).setUsage(DynamicDrawUsage);
   private readonly material: ShaderMaterial;
+  private readonly lo = Array.from({ length: GIANTS }, () => new Vector3());
+  private readonly hi = Array.from({ length: GIANTS }, () => new Vector3());
+  private giants = 0;
   private n = 0;
 
   constructor() {
@@ -221,10 +253,27 @@ export class DangerMarks {
       blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor,
     });
     this.mesh = new InstancedMesh(geo, this.material, MAX_MARKS);
-    this.mesh.layers.set(FX_LAYER);
-    this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = 2;
-    this.mesh.count = 0;
+    const behind = this.material.clone();
+    behind.defines = { THROUGH: 1 };
+    behind.uniforms = { time: this.material.uniforms.time!, lo: { value: this.lo }, hi: { value: this.hi } };
+    behind.depthFunc = GreaterDepth;
+    this.through = new InstancedMesh(geo, behind, MAX_MARKS);
+    this.through.instanceMatrix = this.mesh.instanceMatrix;
+    for (const m of [this.mesh, this.through]) {
+      m.layers.set(FX_LAYER);
+      m.frustumCulled = false;
+      m.renderOrder = 2;
+      m.count = 0;
+    }
+  }
+
+  /** Boxes of the living giants, for `through`. */
+  behind(boxes: readonly { box: Box3 }[]): void {
+    this.giants = Math.min(GIANTS, boxes.length);
+    for (let i = 0; i < GIANTS; i++) {
+      const b = i < this.giants ? boxes[i]!.box : null;
+      if (b) { this.lo[i]!.copy(b.min); this.hi[i]!.copy(b.max); } else { this.lo[i]!.set(1, 1, 1); this.hi[i]!.set(0, 0, 0); }
+    }
   }
 
   begin(time: number): void {
@@ -293,6 +342,8 @@ export class DangerMarks {
   end(): void {
     this.mesh.count = this.n;
     this.mesh.visible = this.n > 0;
+    this.through.count = this.n;
+    this.through.visible = this.n > 0 && this.giants > 0;
     if (!this.n) return;
     this.mesh.instanceMatrix.needsUpdate = this.mark.needsUpdate = this.size.needsUpdate = this.color.needsUpdate = true;
   }

@@ -639,6 +639,7 @@ export class GameRenderer {
     const pl = sim.level.plinths, pc = sim.content.plinths;
     if (this.world.riddles) this.world.riddles.update({ t: pc?.t ?? [], need: pl?.need ?? 2, open: !!pc?.open, x: px, z: pz }, dt);
     if (this.campView && this.campLayout) this.campView.update(campStates(sim), this.time, campPlaceAt(this.campLayout, px, pz)?.id ?? null, px, pz);
+    this.fx.danger.behind(this.giants);
     this.fx.update(sim, alpha, dt, frozen, this.cam.pixelScale(this.height), py + leap, this.hero.thrustTipY());
     this.weather.update(dt, px, pz, this.time);
     if (this.world.wear) {

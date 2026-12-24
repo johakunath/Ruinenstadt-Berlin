@@ -1,4 +1,4 @@
-import { Matrix4, Vector3 } from 'three';
+import { Box3, Matrix4, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { ENEMIES } from '../data/enemies';
 import type { ZoneKind } from '../sim/threats';
@@ -62,5 +62,22 @@ describe('danger marks', () => {
     const kinds: ZoneKind[] = ['slam', 'flame', 'bomb', 'tail', 'acid', 'shove', 'land', 'root', 'slab', 'hour', 'shard', 'faust', 'prism', 'applause', 'tea', 'carpet'];
     for (const k of kinds) expect(Object.values(STYLE)).toContain(styleOf(k));
     expect(new Set(Object.values(SHAPE)).size).toBe(9);
+  });
+
+  it('shine through giants with the same marks, and only while one lives (K17)', () => {
+    const d = new DangerMarks();
+    const step = (): void => { d.begin(0); d.circle(0, 0, 0, 2, 0.5, 0, 0xffffff); d.end(); };
+    d.behind([]);
+    step();
+    expect(d.mesh.visible).toBe(true);
+    expect(d.through.visible).toBe(false);
+    d.behind([{ box: new Box3(new Vector3(-2, 0, -2), new Vector3(2, 5, 2)) }]);
+    step();
+    expect(d.through.visible).toBe(true);
+    expect(d.through.count).toBe(d.mesh.count);
+    expect(d.through.instanceMatrix).toBe(d.mesh.instanceMatrix);
+    d.begin(1);
+    d.end();
+    expect(d.through.visible).toBe(false);
   });
 });
