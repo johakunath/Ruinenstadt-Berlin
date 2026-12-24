@@ -36,10 +36,14 @@ export class Drift {
         .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
         .replace('#include <begin_vertex>', /* glsl */ `
   float own = seed.z * 6.2832, t = uWind.x;
-  float blow = clamp(sin(t * 0.9 + own) * 0.7 + 0.3, 0.0, 1.0) * uWind.y;
-  float hop = abs(sin(t * (1.7 + seed.z) + own * 3.0)) * blow * (0.25 + 0.75 * fract(seed.z * 7.0));
+  // One gust: run grows from 0 to a full turn, fastest in the middle, and stands still between two gusts. So a
+  // piece turns over once per gust at a steady pace and always comes to rest flat (time * strength would spin
+  // faster the longer the game runs).
+  float gust = t * 0.9 + own + 1.5708, run = gust - sin(gust);
+  float blow = 0.5 * (1.0 - cos(gust)) * uWind.y;
+  float hop = abs(sin(t * (1.0 + 0.5 * seed.z) + own * 3.0)) * blow * (0.2 + 0.6 * fract(seed.z * 7.0));
   float size = seed.w > 0.5 ? 0.34 : 0.17;
-  float roll = blow * (t * 5.0 + own), turn = own + t * 0.6 * blow;
+  float roll = run, turn = own + run * 0.35;
   vec3 q = vec3(position.x * size, 0.0, position.z * size * 0.72);
   q = vec3(q.x, q.z * sin(roll), q.z * cos(roll));
   q = vec3(q.x * cos(turn) + q.z * sin(turn), q.y, q.z * cos(turn) - q.x * sin(turn));
@@ -47,12 +51,15 @@ export class Drift {
   vDrift = vec4(position.xz * 2.0, seed.zw);`);
       shader.fragmentShader = shader.fragmentShader
         .replace('void main() {', 'varying vec4 vDrift;\nvoid main() {')
+        // Both faces take the light of the ground: the back face would jump to dark at every turn.
+        .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize(vNormal);')
         .replace('#include <color_fragment>', /* glsl */ `
   vec2 p = vDrift.xy;
   if (vDrift.w > 0.5) {
     // Newspaper: torn rim, a headline, a photo and lines of text.
     if (max(abs(p.x) + 0.06 * sin(p.y * 17.0 + vDrift.z * 9.0), abs(p.y) + 0.05 * sin(p.x * 21.0)) > 0.92) discard;
-    float text = step(0.15, sin(p.y * 38.0)) * step(p.y, 0.45) * step(abs(p.x), 0.78) * step(0.06, abs(p.x));
+    // Lines too fine for a pixel become an even grey, else they shimmer.
+    float text = mix(step(0.15, sin(p.y * 38.0)), 0.45, smoothstep(0.7, 1.6, fwidth(p.y) * 38.0)) * step(p.y, 0.45) * step(abs(p.x), 0.78) * step(0.06, abs(p.x));
     float head = step(0.55, p.y) * step(p.y, 0.78) * step(abs(p.x), 0.7);
     float photo = step(0.1, p.x) * step(p.x, 0.75) * step(-0.35, p.y) * step(p.y, 0.3);
     diffuseColor.rgb = vec3(0.62, 0.57, 0.46) * (1.0 - 0.45 * max(text * (1.0 - photo), photo * 0.9) - 0.6 * head);

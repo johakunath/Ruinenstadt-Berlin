@@ -2,6 +2,17 @@
 
 Newest first. 2D history: `docs/playtests.md` in `johakunath/Ruinenstadt`.
 
+## 2026-12-24 · Graphics packages K1 to K21 (Johannes, Tab S9, Ausgewogen)
+
+| Point | Finding |
+|---|---|
+| Köpenick rain, Neptunbrunnen lawn, Der Rex, Weltzeituhr, under the U1, loot rings, Premierennacht | Fine |
+| Frame rate | 30 to 45 fps everywhere, about 35 in Mitte; Leistung no faster. Open: backlog P50 |
+| Puddles | Reflections too strong, looked like treetops that are not there. Cause: painted clouds with hard edges in the puddle shader. Fixed: blurred and about half as strong (`src/render/map/wear.ts`) |
+| Newspapers | Flicker. Cause: the turn was gust × running time, 157 turns a second after 5 minutes. Fixed: one steady turn per gust, same light on both faces, fine print fades to grey (`src/render/drift.ts`) |
+| Sounds (PR 117, 118) | Tinny, do not fit attacks and powers. In work: recorded CC0 sounds instead of computed ones |
+| Music | Great, but the Alexanderplatz theme is boring. In work |
+
 ## 2026-11-29 · Köpenick start, Rex, Steam Deck (Johannes, Tab S9 and Steam Deck)
 
 | Point | Finding | Answer |

@@ -333,8 +333,8 @@ function groundWear(paved: string, tar: boolean, slabs = false): string {
     // The sky in it: clouds ${CLOUD_M} m up, found along the mirrored view, so they slide as the camera moves.
     vec3 look = normalize(vWearPos - cameraPosition);
     vec2 sky = wp + look.xz / max(-look.y, 0.2) * ${CLOUD_M.toFixed(1)} + wSlope * 6.0;
-    float cloud = texture2D(uField, sky / 34.0 + uWearTime * vec2(0.0012, 0.0005)).r * 0.65 + texture2D(uField, sky / 13.0 + 0.4).b * 0.35;
-    float glare = 0.28 + 1.5 * smoothstep(0.42, 0.78, cloud) + 0.25 * wind;
+    float cloud = texture2D(uField, sky / 60.0 + uWearTime * vec2(0.0008, 0.0003), 3.0).r * 0.65 + texture2D(uField, sky / 29.0 + 0.4, 3.0).b * 0.35;
+    float glare = 0.34 + 0.5 * smoothstep(0.25, 0.9, cloud) + 0.12 * wind;
     // A thin bright lip where the water bends up at the edge.
     float lip = smoothstep(uDry + 0.004, uDry + 0.01, lvl) * (1.0 - smoothstep(uDry + 0.012, uDry + 0.026, lvl));
     vec3 pool = diffuseColor.rgb * mix(0.75, 0.3, deep) + uSkyTint * (mix(0.4, glare, deep) + 0.36 * lip);
