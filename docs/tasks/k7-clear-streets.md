@@ -9,7 +9,7 @@ Seventh part of the graphics pass (Johannes, 2026-12-24), after K6. Until now on
 | Station Marx-Engels-Platz opens with its deck | `src/data/alexanderplatz.ts` |
 | Halls one walks into (Sony Center, KaDeWe, Hochzeitspalast) open around the hero outside and in their passages, and keep their walls while she is in the hall | `Landmark.cut.room` |
 
-Not opened: the U1 viaduct in Xhain away from its stations, the girder bridge over the Panke, Bahnhof Zoo.
+Not opened: the U1 viaduct in Xhain away from its stations (done in K20), the girder bridge over the Panke, Bahnhof Zoo.
 
 ## Cost
 

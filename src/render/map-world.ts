@@ -353,7 +353,7 @@ export function buildMapWorld(materials: Materials, m: MapDef, lots: Lot[], prop
   // The viaduct piece at a point of the line; under a station it opens together with the hall.
   const pieces = railPieces(m), railCuts = plan.parts.filter((p) => p.kind === 'rail');
   const railCut: RailCut = (x, z) => {
-    const station = m.landmarks.find((l) => l.walkUnder && l.cut && Math.hypot(l.x - x, l.z - z) < l.hz);
+    const station = m.landmarks.find((l) => l.walkUnder && l.cut && Math.hypot(l.x - x, l.z - z) < (l.kind === 'u1station' ? l.hx : l.hz));
     if (station) return landmarkCut.get(station);
     const dist = (p: CutPart): number => lineDist([pieces[p.index]!.a, pieces[p.index]!.b], x, z);
     return railCuts.reduce<CutPart | undefined>((best, p) => (!best || dist(p) < dist(best) ? p : best), undefined);
@@ -492,7 +492,7 @@ export function buildMapWorld(materials: Materials, m: MapDef, lots: Lot[], prop
   const breakableView = breakables.length > 0 ? buildBreakables(mats, m, props, breakables, group) : undefined;
   buildTerraces(m, chunkOf);
   // M15 Xhain: the Wall, the viaducts and the Xhain landmarks (`xhain-world.ts`).
-  buildXhainWorld(materials, m, lots, mats, chunkOf, (x, z) => surfaceAt(m, x, z), (l) => landmarkCut.get(l), (l) => lotCutAt.get(l));
+  buildXhainWorld(materials, m, lots, mats, chunkOf, (x, z) => surfaceAt(m, x, z), (l) => landmarkCut.get(l), (l) => lotCutAt.get(l), railCut);
   // M15 Alexanderplatz: the brick Stadtbahn with open arches (Xhain draws only its U1 Hochbahn).
   if (m.id === 'alex') {
     for (const v of railRuns) buildStadtbahn(chunkOf, v, false, railCut);

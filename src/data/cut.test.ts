@@ -106,7 +106,7 @@ describe('cutaway plan (V1 B)', () => {
 
 describe('S-Bahn viaducts (K7)', () => {
   it('every piece opens for the hero behind it and stays closed for her in front of it', () => {
-    for (const m of [alexMap(), charlottenburgMap(), weddingMap()]) {
+    for (const m of [alexMap(), charlottenburgMap(), weddingMap(), xhainMap()]) {
       const pieces = railPieces(m), zones = cutPlan(m, []).zones.filter((z) => z.name.startsWith('rail '));
       expect(zones).toHaveLength(pieces.length);
       pieces.forEach((p, i) => {
@@ -117,6 +117,24 @@ describe('S-Bahn viaducts (K7)', () => {
         expect(inPoly(zones[i]!.poly, x, z - half - 1), `${m.id} ${i}`).toBe(true);
         if (Math.abs((p.b[0] - p.a[0]) / len) > 0.8) expect(inPoly(zones[i]!.poly, x, z + half + 3), `${m.id} ${i}`).toBe(false);
       });
+    }
+  });
+
+  it('the U1 opens above its pillars, for the hero under it and at every spot of the line', () => {
+    const m = xhainMap(), u1 = m.viaducts!.find((v) => v.kind === 'hochbahn')!, plan = cutPlan(m, []);
+    const rails = plan.parts.filter((p) => p.kind === 'rail'), stations = plan.zones.filter((z) => m.landmarks.some((l) => l.kind === 'u1station' && l.name === z.name));
+    expect(rails.length).toBeGreaterThan(8);
+    // Girders and cross beams start 2.1 m below the deck.
+    for (const p of rails) expect(p.h).toBeLessThan(u1.h - 2.1);
+    expect(stations).toHaveLength(3);
+    for (let i = 1; i < u1.pts.length; i++) for (let k = 0; k <= 8; k++) {
+      const [ax, az] = u1.pts[i - 1]!, [bx, bz] = u1.pts[i]!, x = ax + ((bx - ax) * k) / 8, z = az + ((bz - az) * k) / 8;
+      expect(plan.zones.some((q) => q.name.startsWith('rail ') && inPoly(q.poly, x, z)), `${x},${z}`).toBe(true);
+    }
+    // Coming along the line, a station opens before she reaches its end wall.
+    for (const l of m.landmarks.filter((q) => q.kind === 'u1station')) {
+      const x = l.x + Math.cos(l.rot) * (l.hx + 10), z = l.z - Math.sin(l.rot) * (l.hx + 10);
+      expect(stations.some((q) => q.name === l.name && inPoly(q.poly, x, z)), l.name).toBe(true);
     }
   });
 
