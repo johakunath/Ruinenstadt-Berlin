@@ -44,6 +44,7 @@ import { buildGlbProps } from './glb-props';
 import { swapPaintedMap } from './surface-textures';
 import { canvas, toTexture } from './paint';
 import { Builder, buildProp, FX_LAYER, type LightShape, setPropEra, UNIT_BOX, type World } from './world';
+import { drapeGlow, type Ground } from './map/glow-ground';
 import { buildGround, CHUNK, surfaceAt } from './map/ground';
 import { emissive, makeMapMats, type MapMats } from './map/mats';
 import { buildBoats, buildBridges, buildQuays } from './map/water';
@@ -190,6 +191,15 @@ export class ChunkBuilder extends Builder {
     return this.lift;
   }
 
+  /** The map's drawn ground, so glows follow a slope (K18). */
+  ground?: Ground;
+
+  private glowOnGround(batch: Batch, x: number, z: number, yaw: number, w: number, d: number, up: number, tint: RGB): void {
+    const hill = this.ground ? drapeGlow(this.ground, x, z, yaw, w, d, this.lift, up) : null;
+    if (hill) batch.add(hill, IDENTITY, tint);
+    else batch.add(new PlaneGeometry(w, d).rotateX(-Math.PI / 2), new Matrix4().makeRotationY(yaw).setPosition(x, up, z), tint);
+  }
+
   override light(pos: Vector3, color: number, intensity: number, distance: number, flicker: number, pool = 4, shape: LightShape = {}): void {
     const yaw = shape.yaw ?? 0;
     const reach = shape.reach ?? 0;
@@ -208,13 +218,9 @@ export class ChunkBuilder extends Builder {
       // light is high (the mirror image sits about one height in front of the foot), broken by ripples.
       const len = Math.min(9, (1.5 + pos.y * 1.4) * wet.streak), w = Math.max(0.7, Math.min(2.2, pool * 0.3));
       this.streakMat ??= vertexGlow(streakTex(), wet.streakAlpha * glowScale);
-      const g = new PlaneGeometry(w, len);
-      g.rotateX(-Math.PI / 2);
-      this.glows.of(this.streakMat).add(g, new Matrix4().setPosition(pos.x, 0.04, pos.z + len * 0.45), tint);
+      this.glowOnGround(this.glows.of(this.streakMat), pos.x, pos.z + len * 0.45, 0, w, len, 0.04, tint);
     }
-    const geo = new PlaneGeometry(pool * 2, pool * 2 * (shape.stretch ?? 1));
-    geo.rotateX(-Math.PI / 2);
-    this.glowCards.add(geo, new Matrix4().makeRotationY(yaw).setPosition(pos.x + ux * reach, 0.035, pos.z + uz * reach), tint);
+    this.glowOnGround(this.glowCards, pos.x + ux * reach, pos.z + uz * reach, yaw, pool * 2, pool * 2 * (shape.stretch ?? 1), 0.035, tint);
     if (shape.halo) {
       // Halo around the lamp head: three crossed cards with the same additive glow.
       const h = shape.halo;
@@ -357,6 +363,7 @@ export function buildMapWorld(materials: Materials, m: MapDef, lots: Lot[], prop
   const chunks = new Map<string, ChunkBuilder>();
   const chunkKey = (x: number, z: number): string => `${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}`;
   const railRuns = m.viaducts?.filter(v => v.kind === 'stadtbahn') ?? [];
+  const ground: Ground = { minX: m.bounds.minX, minZ: m.bounds.minZ, at: (x, z) => surfaceAt(m, x, z) };
   const chunkOf = (x: number, z: number): ChunkBuilder => {
     const k = chunkKey(x, z);
     let b = chunks.get(k);
@@ -365,6 +372,7 @@ export function buildMapWorld(materials: Materials, m: MapDef, lots: Lot[], prop
       const chosen = railMats && railRuns.some(v => lineDist(v.pts, cx, cz) <= CHUNK * Math.SQRT1_2 + v.width / 2)
         ? railMats : mats;
       chunks.set(k, (b = new ChunkBuilder(chosen)));
+      b.ground = ground;
       if (opts.lid) b.lidStyle = opts.lid;
       b.lidPlaster = m.id === 'alex';
     }

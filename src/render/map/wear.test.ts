@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bankDistance, coarseGrid, equalNoise } from './wear';
+import { bankDistance, coarseGrid, equalNoise, openWater } from './wear';
 
 describe('wet ground fields (K1 step 2)', () => {
   it('equalNoise: a threshold is a share of the ground, and it tiles', () => {
@@ -27,5 +27,15 @@ describe('wet ground fields (K1 step 2)', () => {
     expect(d[2 * w + 10]).toBeCloseTo(0.5);
     expect(d[2 * w + 14]).toBeCloseTo(2.5);
     expect(d[2 * w + 29]).toBe(4);
+  });
+
+  it('openWater: a river has surf, a pond beside it lies still', () => {
+    const w = 40, h = 10, wet = new Uint8Array(w * h);
+    for (let i = 0; i < w; i++) for (let j = 0; j < 3; j++) wet[j * w + i] = 1;
+    for (let i = 5; i < 9; i++) for (let j = 5; j < 8; j++) wet[j * w + i] = 1;
+    const open = openWater(w, h, wet, 50);
+    expect(open[1 * w + 20]).toBe(1);
+    expect(open[6 * w + 6]).toBe(0);
+    expect(open.reduce((a, b) => a + b, 0)).toBe(3 * w);
   });
 });

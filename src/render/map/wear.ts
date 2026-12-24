@@ -2,7 +2,7 @@
 // puddles that take the sky and the lamps, cracks, tar patches, potholes down to the old cobbles, rain rings,
 // and waves with foam along the banks. Everything is placed in world metres from two small tiling textures.
 // Pixels that mirror write 1 - strength into alpha; `mirror.ts` turns that into reflections on Qualität.
-import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RedFormat, RepeatWrapping, RGBAFormat, type Texture, Vector3, Vector4 } from 'three';
+import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RGFormat, RepeatWrapping, RGBAFormat, type Texture, Vector3, Vector4 } from 'three';
 import { isWater, type MapDef, WATER_Y } from '../../data/map';
 import { Rng } from '../../sim/math';
 import type { LitMaterial } from '../materials';
@@ -150,13 +150,37 @@ export function coarseGrid(w: number, h: number, n: number, at: (i: number, j: n
   return out;
 }
 
-const BANK_MAX = 12;
+/** Marks the cells of every water larger than `min` cells: only these have surf, a pond lies still (K18). */
+export function openWater(w: number, h: number, wet: Uint8Array, min: number): Uint8Array {
+  const out = new Uint8Array(w * h), seen = new Uint8Array(w * h);
+  for (let k = 0; k < wet.length; k++) {
+    if (!wet[k] || seen[k]) continue;
+    const body = [k];
+    seen[k] = 1;
+    for (let q = 0; q < body.length; q++) {
+      const c = body[q]!, i = c % w;
+      for (const n of [i > 0 ? c - 1 : -1, i < w - 1 ? c + 1 : -1, c - w, c + w]) if (n >= 0 && n < wet.length && wet[n] && !seen[n]) { seen[n] = 1; body.push(n); }
+    }
+    if (body.length > min) for (const c of body) out[c] = 1;
+  }
+  return out;
+}
+
+/** The bank texture holds the distance to the bank from this far on land (water drawn past the map's own line) to this far out. */
+const BANK_MIN = -2, BANK_MAX = 12;
 function bankTexture(m: MapDef): Texture {
   const B = m.bounds, cell = 0.75;
   const w = Math.ceil((B.maxX - B.minX) / cell), h = Math.ceil((B.maxZ - B.minZ) / cell);
   const wet = coarseGrid(w, h, 4, (i, j) => isWater(m, B.minX + ((i + 0.5) / w) * (B.maxX - B.minX), B.minZ + ((j + 0.5) / h) * (B.maxZ - B.minZ)));
   const d = bankDistance(w, h, (i, j) => wet[j * w + i] === 1, cell, BANK_MAX);
-  const t = new DataTexture(Uint8Array.from(d, (v) => (v / BANK_MAX) * 255), w, h, RedFormat);
+  const land = bankDistance(w, h, (i, j) => wet[j * w + i] === 0, cell, -BANK_MIN);
+  // Second channel: surf, for waters over 400 m², a cell past their edge so the filter does not cut the foam.
+  const surf = openWater(w, h, wet, 400 / (cell * cell)), px = new Uint8Array(w * h * 2);
+  for (let k = 0; k < w * h; k++) {
+    px[k * 2] = (((d[k]! > 0 ? d[k]! : -land[k]!) - BANK_MIN) / (BANK_MAX - BANK_MIN)) * 255;
+    px[k * 2 + 1] = surf[k] || surf[k - 1] || surf[k + 1] || surf[k - w] || surf[k + w] ? 255 : 0;
+  }
+  const t = new DataTexture(px, w, h, RGFormat);
   t.magFilter = t.minFilter = LinearFilter;
   t.unpackAlignment = 1;
   t.needsUpdate = true;
@@ -316,15 +340,19 @@ const WATER_WEAR = /* glsl */ `#include <map_fragment>
     #endif
     float river = step(abs(vWearPos.y - (${WATER_Y.toFixed(3)})), 0.05);
     vec2 bu = (wp - uBounds.xy) * uBounds.zw;
-    float bank = mix(${BANK_MAX.toFixed(1)}, texture2D(uBank, clamp(bu, 0.0, 1.0)).r * ${BANK_MAX.toFixed(1)}, river);
+    vec2 shore = texture2D(uBank, clamp(bu, 0.0, 1.0)).rg;
+    float bank = mix(${BANK_MAX.toFixed(1)}, shore.r * ${(BANK_MAX - BANK_MIN).toFixed(1)} + ${BANK_MIN.toFixed(1)}, river);
     float h = ha * 0.6 + hb * 0.4;
     diffuseColor.rgb = mix(vec3(0.05, 0.13, 0.11), diffuseColor.rgb, smoothstep(0.0, 5.0, bank)) * (0.55 + 0.9 * h);
     // Foam: a broken lip on the bank and two thin lines that roll in.
     float lap = bank + (h - 0.5) * 1.3;
     float roll = fract(lap * 0.42 + uWearTime * 0.11);
-    wFoam = max(1.0 - smoothstep(0.28, 0.42, lap), smoothstep(0.9, 0.95, roll) * (1.0 - smoothstep(0.98, 1.0, roll)) * step(0.5, hb) * (1.0 - smoothstep(2.4, 4.2, bank)) * 0.7);
+    // Water past the map's own line (a pond's round edge) lies still: no foam sheet there.
+    float lip = (1.0 - smoothstep(0.28, 0.42, lap)) * smoothstep(-0.75, -0.3, lap);
+    wFoam = max(lip, smoothstep(0.9, 0.95, roll) * (1.0 - smoothstep(0.98, 1.0, roll)) * step(0.5, hb) * (1.0 - smoothstep(2.4, 4.2, bank)) * 0.7);
     // Crests far from the bank: short painted strokes.
     wFoam = max(wFoam, smoothstep(0.93, 0.95, ha * 0.55 + hb * 0.5) * 0.3) * step(0.02, bank);
+    wFoam *= mix(1.0, shore.g, river);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.7, 0.72), wFoam);
     wPud = 1.0 - wFoam;
   }`;
