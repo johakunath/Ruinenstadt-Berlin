@@ -9,6 +9,7 @@ import { tunnelBoxGeo } from '../tunnel-textures';
 import { buildProp } from '../world';
 import type { ChunkBuilder, RGB } from '../map-world';
 import type { MapMats } from './mats';
+import { layBallast, layEdge, layPlatform } from './track-bed';
 
 // ---------------------------------------------------------------- M19 tunnel
 
@@ -120,6 +121,7 @@ export function buildTunnel(m: MapDef, mats: MapMats, chunkOf: (x: number, z: nu
       if (len < 0.01) continue;
       const ux = (bx - ax) / len, uz = (bz - az) / len, yaw = Math.atan2(ux, uz);
       if (t.kind === 'track') {
+        layBallast(chunkOf, t.pts[i - 1]!, t.pts[i]!, new Rng(Math.round(ax * 7 + az * 3) >>> 0));
         // Two tracks (`TUNNEL_TRACK`, shared with the stopped train): 1.435 m gauge, sleepers every 0.7 m.
         const R = TUNNEL_TRACK;
         for (const r of trackRails([t.pts[i - 1]!, t.pts[i]!])) {
@@ -137,9 +139,9 @@ export function buildTunnel(m: MapDef, mats: MapMats, chunkOf: (x: number, z: nu
         for (const side of [-1, 1]) {
           const inner = 6.5, outer = t.width / 2 - 0.1, w = outer - inner, mid = (inner + outer) / 2;
           const x = (ax + bx) / 2 + uz * mid * side, z = (az + bz) / 2 - ux * mid * side;
-          chunkOf(x, z).box(mats.concrete, new Matrix4().makeRotationY(yaw).setPosition(x, 0.04, z), w, 0.08, len, [0.62, 0.6, 0.55]);
+          layPlatform(chunkOf(x, z), new Matrix4().makeRotationY(yaw).setPosition(x, 0, z), w, len, new Rng(Math.round(x * 5 + z) >>> 0));
           const ex = (ax + bx) / 2 + uz * (inner + 0.2) * side, ez = (az + bz) / 2 - ux * (inner + 0.2) * side;
-          chunkOf(ex, ez).box(mats.concrete, new Matrix4().makeRotationY(yaw).setPosition(ex, 0.05, ez), 0.35, 0.1, len, [0.85, 0.75, 0.3]);
+          layEdge(chunkOf(ex, ez), new Matrix4().makeRotationY(yaw).setPosition(ex, 0, ez), len, new Rng(Math.round(ex * 5 + ez) >>> 0));
         }
       }
     }

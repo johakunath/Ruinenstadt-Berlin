@@ -83,6 +83,8 @@ export const GROUND_TINT: Record<GroundKind, RGB> = {
 };
 
 export function groundSplat(m: MapDef, x: number, z: number, shore: boolean): [number, number, number, number] {
+  // No grass underground: trodden concrete with dirt washed over it.
+  if (m.tunnel) { const dirt = Math.min(0.75, Math.max(0.12, 0.35 + patches(x + 77, z - 31) * 0.5)); return [0, dirt, 1 - dirt, 0]; }
   // Soft area borders: average the base weights over a 6 m cross.
   const w = [0, 0, 0, 0];
   for (const [dx, dz] of [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]] as const) {
