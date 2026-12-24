@@ -217,8 +217,9 @@ export function buildTunnelView(m: MapDef, mats: TunnelMats, materials: Material
   const stripMat = materials.surface({ color: 0x2a3034, emissive: 0xd8ecff, emissiveIntensity: 0.02, roughness: 0.5 });
   const lb = new Builder(mats);
   for (const s of [-1, 1]) for (let d = 4; d < len - 2; d += 6) {
-    const off = end.width / 2 - 0.12, x = a[0] + ux * d + uz * off * s, z = a[1] + uz * d - ux * off * s;
-    lb.box(stripMat, new Matrix4().makeRotationY(yaw).setPosition(x, 3.7, z), 0.16, 0.12, 2.4);
+    // The wall on the camera side is low (K10): its strips lie on the coping.
+    const low = -ux * s > 0.7, off = end.width / 2 + (low ? 0.2 : -0.12), x = a[0] + ux * d + uz * off * s, z = a[1] + uz * d - ux * off * s;
+    lb.box(stripMat, new Matrix4().makeRotationY(yaw).setPosition(x, low ? 1.62 : 3.7, z), 0.16, 0.12, 2.4);
   }
   for (const mesh of lb.solid.meshes()) group.add(mesh);
   const spots: GridSpot[] = [0.15, 0.4, 0.65, 0.9].map((k, i) => ({

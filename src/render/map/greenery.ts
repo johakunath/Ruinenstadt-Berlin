@@ -2,7 +2,7 @@
 
 import { Matrix4, PlaneGeometry, Vector3 } from 'three';
 import { EDGE_FRONT, type Prop, propCollider } from '../../data/courtyard';
-import { areaAt, type GroundKind, isQuay, isWater, type Lot, lotColliders, type MapDef, onBridge, onStair, streetDist, terraceWall } from '../../data/map';
+import { areaAt, type GroundKind, inTunnel, isQuay, isWater, type Lot, lotColliders, type MapDef, onBridge, onStair, streetDist, terraceWall } from '../../data/map';
 import { Rng } from '../../sim/math';
 import { buildFlowers, buildPlantProp, buildUndergrowth } from '../vegetation';
 import type { MapMats } from './mats';
@@ -57,6 +57,8 @@ export function buildScatter(m: MapDef, lots: Lot[], mats: MapMats, chunkOf: (x:
       }
       // Puddles are in the ground shader now (`wear.ts`); the roll stays so the rest keeps its place.
       if (!kind || kind === 'puddle') continue;
+      // Underground only on the floor: the rock behind a low wall is in view.
+      if (!inTunnel(m, px, pz, -0.6)) continue;
       if (lots.some((l) => l.kind !== 'tree' && Math.hypot(px - l.x, pz - l.z) < Math.max(l.w, l.d) / 2 + 0.4)) continue;
       if (m.landmarks.some((l) => Math.abs(px - l.x) < l.hx + 1 && Math.abs(pz - l.z) < l.hz + 1)) continue;
       const y = surfaceAt(m, px, pz);
