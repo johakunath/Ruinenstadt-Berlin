@@ -8,7 +8,7 @@
 // bodies. M16: white-violet glass bursts with a shard spray (pooled particles), the Diva's prism strips, a gold ring
 // under a guarded Ringvater and a warm one under the real Spiegelpaar, the Conférencier's spotlight from above.
 import {
-  AdditiveBlending, ConeGeometry, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, SphereGeometry, Sprite, SpriteMaterial,
+  AdditiveBlending, ConeGeometry, DoubleSide, Group, InstancedMesh, Mesh, MeshBasicMaterial, Sprite, SpriteMaterial,
   Vector3,
 } from 'three';
 import { BOSS, THREAT } from '../data/enemies';
@@ -19,13 +19,14 @@ import type { Sim, SimEvent } from '../sim/types';
 import type { Emitters } from './abilities';
 import { groundY } from './ground';
 import { type DangerMarks, RING, STYLE, styleOf } from './danger-marks';
+import { EnemyShots, SHOT_SPARK } from './enemy-shots';
 import { FX_LAYER } from './layers';
 import { ownHeight } from './enemies';
 
 const BARS = 18;
 /** Where the life bar floats, per body. */
 const BAR_Y = { zombie: 2.05, human: 2.05, female: 2, raptor: 1.55, rex: 3.9, crow: 2.2, rat: 0.6, drone: 2.4, mech: 2.3, mechBig: 4, kern: 1.25, koloss: 6.5, clock: 9, carpet: 2.3 } as const;
-const SHOTS = 96, SPOTS = 2;
+const SPOTS = 2;
 const ZONE_COLOR = {
   slam: 0xff4a1e, flame: 0xff7a1e, bomb: 0xff2a2a, tail: 0xff4a1e, acid: 0x8fe04a, shove: 0xffa03a, land: 0x43d1cf, root: 0x97c459, slab: 0xffa03a, hour: 0xff3a2a,
   // M16: white-violet shard bursts, the Logenbrecher's crimson blow, the prism ray, the gold applause.
@@ -35,7 +36,6 @@ const ZONE_COLOR = {
 } as const;
 const up = new Vector3(0, 1, 0);
 const dirV = new Vector3();
-const m4 = new Matrix4();
 
 function fx<T extends Mesh | InstancedMesh>(m: T, order = 3): T {
   m.layers.set(FX_LAYER);
@@ -49,8 +49,7 @@ export class ThreatView {
   readonly group = new Group();
   private readonly rng = new Rng(11);
   private readonly beams: Mesh[] = [];
-  private readonly globs: InstancedMesh;
-  private readonly bossShots: InstancedMesh;
+  private readonly shots = new EnemyShots();
   private readonly bars: Array<{ back: Sprite; fill: Sprite }> = [];
   private time = 0;
 
@@ -78,14 +77,7 @@ export class ThreatView {
       this.group.add(beam);
       this.beams.push(beam);
     }
-    const inst = (r: number, color: number): InstancedMesh => {
-      const m = fx(new InstancedMesh(new SphereGeometry(r, 8, 6), new MeshBasicMaterial({ color, fog: false }), SHOTS), 5);
-      m.count = 0;
-      this.group.add(m);
-      return m;
-    };
-    this.globs = inst(1, 0xc8ff7a);
-    this.bossShots = inst(1, 0xffb060);
+    this.group.add(this.shots.mesh);
   }
 
   onEvent(ev: SimEvent): void {
@@ -227,18 +219,16 @@ export class ThreatView {
     }
     for (let i = nbar; i < BARS; i++) this.bars[i]!.back.visible = this.bars[i]!.fill.visible = false;
 
-    // Shots: acid globs wobble, boss shots are embers.
-    let ng = 0, nb = 0;
+    // Shots: how they look comes from who fired them (`enemy-shots.ts`), with sparks behind.
+    const Q = this.shots;
+    Q.begin(this.time);
     for (const q of T.shots) {
       const x = lerp(q.px, q.x, alpha), z = lerp(q.pz, q.z, alpha), y = groundY(x, z) + 1;
-      const r = q.r * (1 + 0.15 * Math.sin(this.time * 18 + x));
-      m4.makeScale(r, r, r).setPosition(x, y, z);
-      if (q.boss) { if (nb < SHOTS) this.bossShots.setMatrixAt(nb++, m4); } else if (ng < SHOTS) this.globs.setMatrixAt(ng++, m4);
-      if (R.next() < 0.6) E.glow(x, y, z, R.range(-0.3, 0.3), R.range(-0.4, 0.4), R.range(-0.3, 0.3), R.range(0.15, 0.35), q.r * 0.9, q.boss ? 5 : 1.4, q.boss ? 2.2 : 4.2, 0.5, 1.5, 0.2);
+      const look = Q.add(q, x, y, z, this.time, () => s.enemies.find((e) => e.id === q.src)?.kind);
+      const c = SHOT_SPARK[look]!;
+      if (R.next() < 0.45) E.glow(x, y, z, R.range(-0.5, 0.5), R.range(-0.3, 0.6), R.range(-0.5, 0.5), R.range(0.15, 0.4), 0.07, c[0], c[1], c[2], 1.5, 0.2);
     }
-    this.globs.count = ng;
-    this.bossShots.count = nb;
-    this.globs.instanceMatrix.needsUpdate = this.bossShots.instanceMatrix.needsUpdate = true;
+    Q.end();
 
     // Ground hazards: burning ground and acid pools.
     for (const h of T.hazards) {

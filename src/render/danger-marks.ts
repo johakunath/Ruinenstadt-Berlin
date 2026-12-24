@@ -73,8 +73,8 @@ const FRAG = /* glsl */ `
       float line = 1.0 - smoothstep(w, w + px, d), glow = exp(-d * 9.0) * 0.4;
       if (style < 0.5) {
         // Open to be punished: three arrows that point at the body between broken arcs.
-        float t = (fract(a * 0.4774648) - 0.5) / 0.4774648 * r, gap = smoothstep(0.24, 0.24 + px, abs(t)), in_ = R + 0.16 - r;
-        float arrow = step(0.0, in_) * step(in_, 0.34) * (1.0 - smoothstep(-px, px, abs(t) - (0.34 - in_) * 0.62));
+        float c = clamp(R * 0.32, 0.34, 1.1), t = (fract(a * 0.4774648) - 0.5) / 0.4774648 * r, gap = smoothstep(c * 0.7, c * 0.7 + px, abs(t)), in_ = R + ${(PAD * 0.45).toFixed(3)} - r;
+        float arrow = step(0.0, in_) * step(in_, c) * (1.0 - smoothstep(-px, px, abs(t) - (c - in_) * 0.62));
         light = line * gap + glow * 0.7 + arrow * 1.2;
       } else if (style < 1.5) {
         // Builds up: spokes run outward to the ring.
