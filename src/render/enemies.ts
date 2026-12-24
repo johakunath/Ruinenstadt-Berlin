@@ -34,7 +34,8 @@ import { buildDrone, type Drone, poseDrone } from './enemy/drone';
 import { modelQuat } from './enemy/fit';
 import { gearFor } from './enemy/gear';
 import { glassFan } from './enemy/hats';
-import { assemble, gearKit, type Part, tf } from './enemy/kit';
+import { assemble, gearKit, type Part, tf, wearCloth } from './enemy/kit';
+import { sculpt } from './enemy/sculpt';
 import { MECH, mechGear, type MechSet, poseMech, TOWER_BONES, towerGear } from './enemy/mech';
 import { poseZombie } from './enemy/pose-zombie';
 import { buildRat, poseRat, type Rat } from './enemy/rat';
@@ -94,6 +95,7 @@ export class EnemyView {
   frameDt = 0;
   divaFans: Group | null = null;
   readonly pulse: LitMaterial | null = null;
+  private wool: LitMaterial | null = null;
   readonly kern: Kern | null = null;
   readonly koloss: Koloss | null = null;
   readonly clock: { rig: ClockRig; legs: ClockLeg[]; legGroup: Object3D } | null = null;
@@ -392,7 +394,9 @@ export class EnemyView {
     for (const m of this.mats) {
       if (m.name === 'skin') {
         m.color.set(tint);
-        if (vary) m.color.offsetHSL(r(1) * 0.12, r(2) * 0.3, r(3) * 0.22);
+        // The Tee-Ifrit stays amber (his colour is the tea's).
+        const own = e.kind === 'teeifrit' ? 0.2 : 1;
+        if (vary) m.color.offsetHSL(r(1) * 0.12 * own, r(2) * 0.3 * own, r(3) * 0.22 * own);
       }
       m.emissive.setScalar(0);
       // H4: an own body in another colour (the Spiegelbild in cold frost glass; status glows own the emissive).
@@ -448,11 +452,13 @@ export class EnemyView {
       // H4: an own body keeps the broader chest but not the smaller head (its helmet is part of the mesh).
       if (!this.ownBody || this.moves?.shape) for (const [n, v] of Object.entries(SHAPE[e.kind] ?? {})) if (!this.ownBody || n !== 'Head') this.bones.get(n)?.scale.setScalar(v);
       for (const list of this.gear.values()) for (const g of list) g.visible = false;
+      // Bellies and throats are part of the body, not balls stuck onto it.
+      sculpt(this.model, this.ownBody ? null : e.kind);
       // H4: an own body carries its uniform and helmet; only the weapon rack (below) stays.
       const keep = this.moves?.keep;
       let gear = this.ownBody && !keep ? [] : this.gear.get(key);
       if (!gear) {
-        gear = this.inIdle(() => gearFor(key, this.model!, this.materials, this.castShadow, this.pulse ?? undefined));
+        gear = this.inIdle(() => gearFor(key, this.model!, this.materials, this.castShadow, this.pulse ?? undefined, this.cloths()));
         // H4: on an own body only the gear on the `keep` bones stays.
         if (keep) gear = gear.filter((g, i) => { const on = keep.includes(`#${i}`) || (g.userData.tier ? keep.includes('tier') : keep.includes(g.parent?.name ?? '') && !g.userData.coat); if (!on) g.removeFromParent(); return on; });
         this.gear.set(key, gear);
@@ -462,14 +468,14 @@ export class EnemyView {
       // Speaker heads start at rest size.
       for (const g of gear) g.scale.setScalar(g.userData.rest ??= g.scale.x);
       const cyber = neon && !!CYBER[e.kind];
-      if (cyber && !this.cyber) this.cyber = this.inIdle(() => gearFor('cyber', this.model!, this.materials, this.castShadow));
+      if (cyber && !this.cyber) this.cyber = this.inIdle(() => gearFor('cyber', this.model!, this.materials, this.castShadow, undefined, this.cloths()));
       for (const g of this.cyber ?? []) g.visible = cyber;
       // M16 revue maps: one dress per plain kind (the walker's by its id: tails or an usher's jacket); the
       // stagehand's apron replaces the Brocken's vest.
       // M18 fest maps: the Zecher overlay (the Brocken keeps his vest and only gets a mug).
       const dresses = dress === 'revue' ? REVUE[e.kind] : undefined;
       const wear: RevueKey | FestKey | undefined = dresses ? dresses[e.id % dresses.length]! : dress === 'fest' ? FEST[e.kind] : undefined;
-      if (wear && !this.revue.has(wear)) this.revue.set(wear, this.inIdle(() => gearFor(wear, this.model!, this.materials, this.castShadow)));
+      if (wear && !this.revue.has(wear)) this.revue.set(wear, this.inIdle(() => gearFor(wear, this.model!, this.materials, this.castShadow, undefined, this.cloths())));
       for (const [k, list] of this.revue) for (const g of list) g.visible = k === wear;
       if (dresses && e.kind === 'brute') for (const g of gear) g.visible = false;
       // Officers carry a saber.
@@ -539,6 +545,12 @@ export class EnemyView {
     }
     if (this.rug) this.rug.model.visible = e.kind === 'teppich';
     this.root.visible = true;
+  }
+
+  /** This body's copy of the clothes' material (it flashes with the skin). */
+  private cloths(): LitMaterial {
+    if (!this.wool) { this.wool = wearCloth(this.materials); this.mats.push(this.wool); }
+    return this.wool;
   }
 
   /** `shock`: the hit was lightning, the body strobes cyan after the white flash. */

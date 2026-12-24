@@ -8,7 +8,9 @@ import { gearCharlottenburg } from './gear-charlottenburg';
 import { gearMitte } from './gear-mitte';
 import { gearUniforms } from './gear-uniforms';
 import { gearWedding } from './gear-wedding';
-import { assemble, cable, gearKit, type GearKit, type Part, tf, VEST, vestShell } from './kit';
+import { dress, hold, type Tailor } from './tailor';
+import { gearMobs } from './gear-mobs';
+import { assemble, cable, gearKit, type GearKit, type Part, tf } from './kit';
 import type { FestKey, GearKey, RevueKey } from './tables';
 
 /** Every gear key `gearFor` takes. */
@@ -20,9 +22,13 @@ export interface GearCtx {
   hangOn: (g: Object3D | undefined, hang: number) => void;
   mountCoat: (coat: Coat, hang?: number) => void;
   mountAlex: (name: string, parts: AlexPart[], dy?: number, dz?: number) => void;
+  /** Clothes cut from the body (`tailor.ts`), skinned, so they bend with it. */
+  wear: (sew: (t: Tailor) => void) => void;
+  /** A rigid group that stands upright at `at` in the bind pose and rides on `bone` (animated parts: a flame, a throat, a tray). */
+  hold: (bone: string, parts: Part[], at: Vector3, upright?: boolean) => Object3D;
 }
 
-export function gearFor(kind: GearKind, model: Object3D, materials: Materials, castShadow: boolean, pulse?: LitMaterial): Object3D[] {
+export function gearFor(kind: GearKind, model: Object3D, materials: Materials, castShadow: boolean, pulse?: LitMaterial, cloth?: LitMaterial): Object3D[] {
   const k = gearKit(materials);
   const out: Object3D[] = [];
   const bone = (n: string): Object3D | undefined => model.getObjectByName(n);
@@ -74,39 +80,26 @@ export function gearFor(kind: GearKind, model: Object3D, materials: Materials, c
     b.attach(g);
     out.push(g);
   };
-  const c: GearCtx = { k, model, mount, hangOn, mountCoat, mountAlex };
+  const wear = (sew: (t: Tailor) => void): void => { out.push(...dress(model, kind, k, cloth ?? k.cloth, castShadow, sew)); };
+  const holdOn = (name: string, parts: Part[], at: Vector3, upright = false): Object3D => {
+    const g = assemble(k, parts, castShadow, pulse, true);
+    hold(model, name, g, at, upright);
+    out.push(g);
+    return g;
+  };
+  const c: GearCtx = { k, model, mount, hangOn, mountCoat, mountAlex, wear, hold: holdOn };
   for (const family of GEAR_FAMILIES) if (family(c, kind)) break;
   return out;
 }
 
-/** Ghouls and the Alexanderplatz gear, Der Zeitwart. */
+/** Die Wurzel-Mutter, Der Zeitwart. */
 export function gearBase(c: GearCtx, kind: GearKind): boolean {
   const { model, mount, mountCoat, mountAlex } = c;
   switch (kind) {
-    case 'wurzler': case 'wurzelmutter': case 'brigade':
-      zombieAlexGear(kind, mountAlex);
+    case 'wurzelmutter':
+      zombieAlexGear(mountAlex);
       // H3: on the female base the Wurzel-Mutter wears a torn moss-green garden dress fitted to her body.
-      if (kind === 'wurzelmutter') mountCoat(fitCoat(new BodyFit(model), { mat: 'garden', pad: 0.03, hem: 0.3, flare: 0.2, open: 0.9, sleeves: 'upper', jag: 0.08 }), 0.45);
-      break;
-    case 'brute':
-      // Bust E02: an open orange high-vis vest with two reflective bands over the rags, a rusted collar.
-      // A lathed vest that follows the Brocken's chest (waist in, chest out), open at the front; straps over the shoulders.
-      mount('spine_03', [
-        [vestShell(VEST, 0.8), 'vest'],
-        [vestShell([[0.262, -0.1], [0.268, -0.04]], 0.8, 1.012), 'reflect'],
-        [vestShell([[0.232, -0.26], [0.244, -0.2]], 0.8, 1.012), 'reflect'],
-        ...[-1, 1].map((sd): Part => [tf(new BoxGeometry(0.09, 0.025, 0.36), sd * 0.13, 0.11, 0, 0, 0, sd * 0.3), 'vest']),
-      ], 0.08);
-      break;
-    case 'spitter':
-      // Swollen throat sac that glows before it spits, boils on the back.
-      mount('neck_01', [
-        [tf(new SphereGeometry(0.105, 10, 8), 0, -0.02, 0.09), 'acid'],
-        [tf(new SphereGeometry(0.06, 8, 6), 0.09, -0.1, -0.1), 'acid'],
-        [tf(new SphereGeometry(0.05, 8, 6), -0.07, -0.16, -0.12), 'acid'],
-      ]);
-      // Bust E03: a bloated belly that hangs over the belt (after the sac: the sac is gear [0]).
-      mount('spine_01', [[tf(new SphereGeometry(0.21, 12, 9).scale(1.22, 1.05, 1.15), 0, 0.02, 0.09), 'belly']]);
+      mountCoat(fitCoat(new BodyFit(model), { mat: 'garden', pad: 0.03, hem: 0.3, flare: 0.2, open: 0.9, sleeves: 'upper', jag: 0.08 }), 0.45);
       break;
     case 'zeitwart': {
       // M17 Der Zeitwart (board 2, `docs/style/fernsehturm-zeitwart.webp`): a humanoid robot, the last duty officer of
@@ -174,4 +167,4 @@ export function gearBase(c: GearCtx, kind: GearKind): boolean {
 }
 
 /** The gear families in turn; the first that knows the kind builds its gear. */
-const GEAR_FAMILIES = [gearBase, gearUniforms, gearMitte, gearCharlottenburg, gearWedding];
+const GEAR_FAMILIES = [gearMobs, gearBase, gearUniforms, gearMitte, gearCharlottenburg, gearWedding];

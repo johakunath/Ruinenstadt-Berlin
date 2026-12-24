@@ -50,7 +50,7 @@ import type { DifficultyId } from './data/difficulty';
 import { cloudSave } from './cloud';
 import { profileOf, simFromSave } from './sim/save';
 // The orchestration layer (`src/game/`), imported last so the modules above keep their evaluation order.
-import { firstBannerSub, selectSession, bossesFor, femalesFor, humansFor, mechsFor, type Phase } from './game/session';
+import { firstBannerSub, selectSession, bossesFor, femalesFor, humansFor, mechsFor, mobsFor, type Phase } from './game/session';
 import { checkpoint, SaveStore } from './game/persistence';
 import { deathLine, RunStats } from './game/run-stats';
 import { LootExit } from './game/loot-exit';
@@ -681,6 +681,7 @@ export const ready: Promise<boolean> = GameRenderer.create(canvas, {
   humans: humansFor(session, opts.spawn),
   females: femalesFor(session, opts.spawn),
   bosses: bossesFor(session, opts.spawn),
+  mobs: mobsFor(session, opts.spawn),
 })
   .then((r) => {
     renderer = r;

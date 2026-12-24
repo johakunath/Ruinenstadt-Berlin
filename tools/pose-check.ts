@@ -45,11 +45,26 @@ async function main(): Promise<void> {
   const make = () => {
     const e = spawnEnemy(sim, 0, 0, kind);
     e.facing = e.pfacing = 0;
-    const v = new EnemyView(assets, materials, def.body, false, { own });
-    v.assign(e, false, q.get('revue') === '1' ? 'revue' : q.get('fest') === '1' ? 'fest' : null);
+    const v = new EnemyView(assets, materials, def.body, false, { own, gdr: q.get('gdr') === '1' });
+    v.assign(e, q.get('neon') === '1', q.get('revue') === '1' ? 'revue' : q.get('fest') === '1' ? 'fest' : null);
     return { e, v };
   };
-  make();
+  // What the clothes and gear cost: time of the first dressing (built) and of a second body (shared), draws, triangles.
+  const cost = (): string => {
+    const t0 = performance.now(), a = make().v, t1 = performance.now();
+    make();
+    const t2 = performance.now();
+    let draws = 0, tris = 0, gear = 0, gearTris = 0;
+    a.root.traverseVisible((o) => {
+      const m = o as Mesh;
+      if (!m.isMesh) return;
+      const n = (m.geometry.index?.count ?? m.geometry.attributes.position!.count) / 3;
+      draws++; tris += n;
+      if (!(m as { isSkinnedMesh?: boolean }).isSkinnedMesh || m.userData.wear) { gear++; gearTris += n; }
+    });
+    return `${kind}: ${draws} draws (gear ${gear}), ${tris} triangles (gear ${gearTris}), first ${(t1 - t0).toFixed(0)} ms, next ${(t2 - t1).toFixed(0)} ms`;
+  };
+  console.info(`[cost] ${cost()}`);
   await new Promise((r) => setTimeout(r, Number(q.get('wait') ?? 600)));
   await kitReady();
   const clay = q.get('clay') === '1' ? new MeshStandardMaterial({ color: 0xb8b0a8, roughness: 0.9 }) : null;

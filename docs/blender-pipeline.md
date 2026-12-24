@@ -1,6 +1,6 @@
 # Blender pipeline (PC)
 
-Steps that need Blender on Johannes' PC, collected so they can be done in one sitting. Blender is not installed in the cloud. Everything that can be done in code or Node stays out of this list (rigid parts, palettes, the coat cut, simplifying CC0 meshes with `@gltf-transform/functions`).
+Steps that need Blender on Johannes' PC, collected so they can be done in one sitting. Blender itself is not installed in the cloud, but its Python module is one install away (`pip install bpy` in a virtual environment, Python 3.13; worked on 2026-12-24), so scripted steps without a GPU (weights, cutting, converting, `tools/blender/*.py`) can run there; FLUX and Pixal3D still need the PC. Everything that can be done in code or Node stays out of this list (rigid parts, palettes, the coat cut, simplifying CC0 meshes with `@gltf-transform/functions`).
 
 How: `npm run assets:hero` runs `tools/blender/hero_build.py` headless (`$BLENDER`, PATH or the Windows default path; `docs/tasks/h1-hero.md`). A new piece is a function in `tools/blender/hero_clothes.py` next to `coat()` and `vest()`, joined into `hero.glb` as a node, then listed in `PIECES` (`src/data/hero-look.ts`).
 

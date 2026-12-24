@@ -16,7 +16,7 @@ import {
 } from 'three';
 import { HIT_FEEL } from '../data/combat';
 import { lerp } from '../sim/math';
-import { DT, type Sim, type SimEvent } from '../sim/types';
+import { DT, type Enemy, type Sim, type SimEvent } from '../sim/types';
 import { FollowCamera } from './camera';
 import { LandmarkReveal } from './reveal';
 import { HeroView, loadCharacters, type CharacterAssets } from './characters';
@@ -26,7 +26,7 @@ import { EnemyView, ownKind } from './enemies';
 import { ENEMY_LAYER, FX_LAYER, OCCLUDER_LAYER } from './layers';
 import { type Giant, giantBox, isGiant } from './hero-outline';
 import { threatShake } from './threats';
-import { BOSS } from '../data/enemies';
+import { BOSS, ENEMIES, type EnemyKind } from '../data/enemies';
 import { HitDebug, PerfStats } from './debug';
 import { Fx } from './fx';
 import { loadPickups, LootView } from './loot';
@@ -91,6 +91,8 @@ export interface RendererOptions {
   females?: boolean;
   /** H4: the boss kinds that can appear (own bodies are loaded only for these); omitted: all. */
   bosses?: readonly string[];
+  /** Enemy kinds the waves can bring: their clothes are sewn while loading (`sewClothes`). */
+  mobs?: readonly EnemyKind[];
 }
 
 /** M20 tunnel view state from the sim: grating times, the hold charge, the end platform's power. */
@@ -300,8 +302,48 @@ export class GameRenderer {
     // The effect sprites too (hidden until something shows), so the first proc never compiles.
     game.gearFx.mesh.visible = true;
     game.lamp.prewarm();
+    await game.sewClothes(opts.mobs ?? []);
     await renderer.compileAsync(game.scene, game.cam.camera);
     return game;
+  }
+
+  /**
+   * Sews the clothes of these kinds behind the loading screen (about 0.1 s per outfit on a PC, cached for every
+   * later body), so no spawn has to. The body that tried them on goes to the pool; its materials compile with the scene.
+   */
+  private async sewClothes(kinds: readonly EnemyKind[]): Promise<void> {
+    // Bosses with a body of their own have their clothes in the model.
+    const ghouls = kinds.filter((k) => ENEMIES[k].body === 'zombie' && !(ENEMIES[k].boss && this.assets.bosses?.bodies.has(k)));
+    if (!ghouls.length) return;
+    const tried: EnemyView[] = [];
+    for (const kind of ghouls) for (const id of [0, 1]) {
+      // Two ids: the revue's Schlurfer has two outfits. What is already sewn costs nothing.
+      const e = { id, kind, def: ENEMIES[kind] } as Enemy, key = this.ownBody(e) ?? e.def.body;
+      let view = tried.find((v) => v.poolKey === key);
+      if (view) this.dress(view, e); else tried.push(view = this.viewFor(e));
+      // The loading screen keeps moving.
+      await new Promise((done) => setTimeout(done));
+    }
+    for (const v of tried) this.release(v);
+  }
+
+  /** The boss's or Schlurfer's own body, if this enemy has one here. */
+  private ownBody(e: Enemy): EnemyKind | undefined {
+    // District dress (Blaumann, 1920s, Zecher) is cut to the shared ghoul body, so the Schlurfer keeps it there.
+    const map = this.opts.map?.def, dressed = e.def.body === 'zombie' && (map?.id === 'alex' || map?.flavor === 'revue' || map?.flavor === 'fest');
+    return !dressed && this.assets.bosses?.bodies.has(e.kind) ? ownKind(e.kind) : undefined;
+  }
+  private dress(view: EnemyView, e: Enemy): void {
+    const flavor = this.opts.map?.def.flavor;
+    view.assign(e, flavor === 'neon', flavor === 'revue' || flavor === 'fest' ? flavor : null);
+  }
+  /** A body for `e`, dressed: from the pool, or a new one. */
+  private viewFor(e: Enemy): EnemyView {
+    const own = this.ownBody(e);
+    const view = this.pool.get(own ?? e.def.body)?.pop() ?? new EnemyView(this.assets, this.materials, e.def.body, this.opts.profile.enemyShadows, { gdr: this.opts.map?.def.id === 'alex', clockRig: this.world.clockRig, own });
+    if (!view.root.parent) this.scene.add(view.root);
+    this.dress(view, e);
+    return view;
   }
 
   /** The turnable hero for the inventory doll, drawn with this renderer (H1 step 5). */
@@ -578,12 +620,7 @@ export class GameRenderer {
       seen.add(e.id);
       let view = this.views.get(e.id);
       if (!view) {
-        // District dress (Blaumann, 1920s, Zecher) is cut to the shared ghoul body, so the Schlurfer keeps it there.
-        const dressed = e.def.body === 'zombie' && (this.opts.map?.def.id === 'alex' || sim.level.flavor === 'revue' || sim.level.flavor === 'fest');
-        const own = !dressed && this.assets.bosses?.bodies.has(e.kind) ? ownKind(e.kind) : undefined;
-        view = this.pool.get(own ?? e.def.body)?.pop() ?? new EnemyView(this.assets, this.materials, e.def.body, profile.enemyShadows, { gdr: this.opts.map?.def.id === 'alex', clockRig: this.world.clockRig, own });
-        if (!view.root.parent) this.scene.add(view.root);
-        view.assign(e, sim.level.flavor === 'neon', sim.level.flavor === 'revue' || sim.level.flavor === 'fest' ? sim.level.flavor : null);
+        view = this.viewFor(e);
         const giant = isGiant(e.def.body);
         view.root.traverse((o) => {
           if (!(o as Mesh).isMesh) return;

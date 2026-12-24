@@ -188,28 +188,26 @@ export function rootParts(len: number, n: number, seed: number): Part[] {
 }
 
 /** Clothing per Alexanderplatz zombie kind, mounted on bones by the caller. */
-export function zombieAlexGear(kind: 'wurzler' | 'wurzelmutter' | 'brigade', mount: (bone: string, parts: Part[], dy?: number, dz?: number) => void): void {
-  if (kind === 'brigade') {
-    // Brigadeghul: blue work cap, red armband, a Blaumann bib over the chest.
-    mount('Head', [
-      [tf(new CylinderGeometry(0.14, 0.14, 0.07, 12), 0, 0.05, 0), 'blau'],
-      [tf(new BoxGeometry(0.22, 0.015, 0.1), 0, 0.02, 0.13, 0.15), 'blau'],
-    ], 0.12);
-    mount('spine_03', [[tf(new BoxGeometry(0.3, 0.32, 0.03), 0, -0.2, 0.17), 'blau'], [tf(new BoxGeometry(0.04, 0.3, 0.02), -0.11, 0.02, 0.17), 'blau'], [tf(new BoxGeometry(0.04, 0.3, 0.02), 0.11, 0.02, 0.17), 'blau']], 0.08);
-    mount('upperarm_l', [[tf(new CylinderGeometry(0.07, 0.07, 0.08, 10, 1, true), 0, -0.12, 0), 'red']]);
-    return;
-  }
-  const big = kind === 'wurzelmutter';
-  // WP5 (Johannes): the sunflower IS the head, twice the old size; the skull is shrunk away (SHAPE Head 0.05).
-  // Mounted on the neck with a short stem; the mother wears a crown of small ones round its rim.
+/** WP5 (Johannes): the sunflower IS the head, twice the old size, on a short stem; the skull is shrunk away (SHAPE Head 0.05). */
+export function sunflowerHead(up = 0, out = 0): Part[] {
+  return [
+    [tf(new CylinderGeometry(0.035, 0.05, 0.16 + up, 8), 0, 0.08 + up / 2, out / 2, out * 2), 'root'],
+    ...sunflowerParts(0.4, false).map(([g, m]): Part => [tf(g, 0, 0.26 + up, 0.06 + out), m]),
+    // From behind: the green cup with its pointed leaves (the camera sees his back as often as his face).
+    [tf(new CylinderGeometry(0.235, 0.1, 0.05, 16).rotateX(Math.PI / 2), 0, 0.26 + up, out, Math.PI, 0, 0), 'stem'],
+    ...Array.from({ length: 11 }, (_, i): Part => { const a = (i / 11) * Math.PI * 2 + 0.2; return [tf(new ConeGeometry(0.06, 0.17, 4).scale(1, 1, 0.3), Math.sin(a) * 0.24, 0.26 + up + Math.cos(a) * 0.24, 0.02 + out, 0, 0, -a), 'stem']; }),
+  ];
+}
+
+export function zombieAlexGear(mount: (bone: string, parts: Part[], dy?: number, dz?: number) => void): void {
+  // The mother wears a crown of small ones round the big flower's rim.
   mount('neck_01', [
-    [tf(new CylinderGeometry(0.035, 0.05, 0.16, 8), 0, 0.08, 0), 'root'],
-    ...sunflowerParts(0.4, false).map(([g, m]): Part => [tf(g, 0, 0.26, 0.06), m]),
-    ...(big ? [0, 1, 2, 3, 4].flatMap((i): Part[] => sunflowerParts(0.09, false).map(([g, m]): Part => [tf(g, Math.sin(i * 1.26 - 2.5) * 0.34, 0.26 + Math.cos(i * 1.26 - 2.5) * 0.34, 0.02, 0, 0, 0), m])) : []),
+    ...sunflowerHead(),
+    ...[0, 1, 2, 3, 4].flatMap((i): Part[] => sunflowerParts(0.09, false).map(([g, m]): Part => [tf(g, Math.sin(i * 1.26 - 2.5) * 0.34, 0.26 + Math.cos(i * 1.26 - 2.5) * 0.34, 0.02, 0, 0, 0), m])),
   ], 0.02);
   mount('pelvis', [[tf(new BoxGeometry(0.36, 0.5, 0.02), 0, -0.22, 0.17, 0.1), 'apron'], [tf(new TorusGeometry(0.2, 0.012, 4, 14), 0, 0.02, 0, Math.PI / 2), 'root']]);
   mount('spine_03', [[tf(new BoxGeometry(0.28, 0.2, 0.02), 0, -0.08, 0.18), 'apron'], ...rootParts(0.4, 3, 1).map(([g, m]): Part => [tf(g, 0.12, 0.1, -0.12, 0.3), m])], 0.08);
-  for (const side of ['l', 'r']) mount(`lowerarm_${side}`, rootParts(big ? 0.55 : 0.42, 4, side === 'l' ? 0 : 1.3));
+  for (const side of ['l', 'r']) mount(`lowerarm_${side}`, rootParts(0.55, 4, side === 'l' ? 0 : 1.3));
 }
 
 // ---------------------------------------------------------------- Kernspeier

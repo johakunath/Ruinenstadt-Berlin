@@ -1,6 +1,6 @@
-// The shared gear kit of the code-built enemy gear (materials, `assemble`), cables, implants and the Brocken vest.
+// The shared gear kit of the code-built enemy gear (materials, `assemble`), cables and implants.
 
-import { BufferGeometry, CatmullRomCurve3, CylinderGeometry, Group, LatheGeometry, Mesh, Quaternion, SphereGeometry, TorusGeometry, TubeGeometry, Vector2, Vector3 } from 'three';
+import { BufferGeometry, CatmullRomCurve3, Group, Mesh, SphereGeometry, TubeGeometry, Vector3 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { KIT_CELLS, kitAtlas, paintPart } from '../kit-atlas';
 import type { LitMaterial, Materials } from '../materials';
@@ -10,18 +10,20 @@ export interface GearKit {
   steel: LitMaterial; brass: LitMaterial; rust: LitMaterial; dark: LitMaterial; red: LitMaterial; bone: LitMaterial; acid: LitMaterial; lamp: LitMaterial;
   olive: LitMaterial; punk: LitMaterial; flame: LitMaterial;
   neon: LitMaterial; cyan: LitMaterial; violet: LitMaterial; speaker: LitMaterial; cone: LitMaterial; hazard: LitMaterial; paper: LitMaterial; jacket: LitMaterial; lining: LitMaterial;
-  vest: LitMaterial; reflect: LitMaterial; plate: LitMaterial; belly: LitMaterial; flesh: LitMaterial; riot: LitMaterial; visor: LitMaterial; spark: LitMaterial;
+  vest: LitMaterial; reflect: LitMaterial; plate: LitMaterial; flesh: LitMaterial; riot: LitMaterial; visor: LitMaterial; spark: LitMaterial;
   // WP5 step 3 (boss looks): coats per district, the Brandmeister's bands, the Rattenmutter's fur, the Turmwächter's tower.
   garde: LitMaterial; officer: LitMaterial; navy: LitMaterial; zwcoat: LitMaterial; turnout: LitMaterial; band: LitMaterial; helmet: LitMaterial;
   hair: LitMaterial; white: LitMaterial; fur: LitMaterial; furDark: LitMaterial; grime: LitMaterial; rags: LitMaterial; pink: LitMaterial; eye: LitMaterial;
   tower: LitMaterial; shaft: LitMaterial; beacon: LitMaterial; fire: LitMaterial; window: LitMaterial; helmFire: LitMaterial; helmFlame: LitMaterial; garden: LitMaterial;
   /** Shared vertex-coloured materials of the boss gear (`assemble` with `paint`). */
   paint: LitMaterial; metal: LitMaterial;
+  /** Clothes sewn by the tailor (`tailor.ts`): worn wool under vertex colours. Each view wears its own copy (`wearCloth`), so clothes flash and glow with the body. */
+  cloth: LitMaterial;
   // M16 Charlottenburg (board `docs/style/charlottenburg.png`: silver-lilac cut glass, violet, crimson, pearls).
   glass: LitMaterial; smoke: LitMaterial; frost: LitMaterial; mirror: LitMaterial; velvet: LitMaterial; plum: LitMaterial; tux: LitMaterial;
   shirt: LitMaterial; feather: LitMaterial; pearl: LitMaterial; silver: LitMaterial; heart: LitMaterial; chandelier: LitMaterial; stagecloth: LitMaterial;
   // M18 Wedding (board `docs/style/wedding.png`: gold, emerald, ruby, tea, baklava).
-  beer: LitMaterial; stain: LitMaterial; cardigan: LitMaterial; filo: LitMaterial; honey: LitMaterial; pistachio: LitMaterial; meat: LitMaterial;
+  beer: LitMaterial; cardigan: LitMaterial; filo: LitMaterial; honey: LitMaterial; pistachio: LitMaterial; meat: LitMaterial;
   tea: LitMaterial; steam: LitMaterial; emerald: LitMaterial; plume: LitMaterial; urn: LitMaterial; net: LitMaterial;
 }
 let kit: GearKit | null = null;
@@ -49,11 +51,9 @@ export function gearKit(m: Materials): GearKit {
     paper: m.surface({ color: 0xe4dccb, roughness: 0.9, doubleSided: true }),
     jacket: m.surface({ color: 0x2c3328, roughness: 0.75, doubleSided: true }),
     lining: m.surface({ color: 0xe1792a, roughness: 0.8, doubleSided: true }),
-    // WP5: the Brocken's high-vis vest with its reflective bands (bust E02), the Speier's belly in its skin tone,
-    // the Heuler's swollen throat, riot gear, the Zünder's fuse spark (emissive only, no light).
+    // WP5: the Heuler's swollen throat, riot gear, the Zünder's fuse spark (emissive only, no light).
     vest: m.surface({ color: 0xd8641c, roughness: 0.85, doubleSided: true }),
     reflect: m.surface({ color: 0xc8ccbc, emissive: 0x3a3c34, emissiveIntensity: 0.6, roughness: 0.4, doubleSided: true }),
-    belly: m.surface({ color: 0x9cb478, roughness: 0.8 }),
     flesh: m.surface({ color: 0xa86a62, roughness: 0.7 }),
     riot: m.surface({ color: 0x3a4248, roughness: 0.55, metalness: 0.4 }),
     plate: m.surface({ color: 0x8c8472, roughness: 0.6, metalness: 0.25 }),
@@ -93,6 +93,7 @@ export function gearKit(m: Materials): GearKit {
     helmFlame: m.surface({ color: 0x5a1a04, emissive: 0xff6a1a, emissiveIntensity: 4, roughness: 0.5 }),
     paint: m.surface({ color: 0xffffff, roughness: 0.85, vertexColors: true, doubleSided: true }),
     metal: m.surface({ color: 0xffffff, roughness: 0.4, metalness: 0.8, vertexColors: true }),
+    cloth: m.surface({ color: 0xffffff, roughness: 0.92, vertexColors: true, doubleSided: true }),
     // M16: cut glass keeps a faint lilac inner glow (emissive only, no light), so it stays its own material in
     // `paint` mode and reads as glass at night; smoked glass for the Logenbrecher, cold frost for the reflection.
     glass: m.surface({ color: 0xd8d0f0, emissive: 0x8a7ac8, emissiveIntensity: 0.55, roughness: 0.12, metalness: 0.55, doubleSided: true }),
@@ -111,14 +112,13 @@ export function gearKit(m: Materials): GearKit {
     stagecloth: m.surface({ color: 0x5a4a3a, roughness: 0.95, doubleSided: true }),
     // M18 Wedding. The tea glows a little (emissive only, no light): the Tee-Ifrit's glasses, the Sultan's urn belly.
     beer: m.surface({ color: 0xd89428, roughness: 0.25, metalness: 0.1 }),
-    stain: m.surface({ color: 0x8a6a3a, roughness: 0.95, doubleSided: true }),
     cardigan: m.surface({ color: 0x6a4a30, roughness: 0.95, doubleSided: true }),
     filo: m.surface({ color: 0xe0a64a, roughness: 0.75 }),
     honey: m.surface({ color: 0xc8780e, roughness: 0.2, metalness: 0.25 }),
     pistachio: m.surface({ color: 0x7aa83a, roughness: 0.8 }),
     meat: m.surface({ color: 0x8a4a24, roughness: 0.8 }),
     tea: m.surface({ color: 0x8a2a10, emissive: 0xff7a2a, emissiveIntensity: 0.9, roughness: 0.2 }),
-    steam: m.surface({ color: 0xf0e4d4, emissive: 0x6a5040, emissiveIntensity: 0.5, roughness: 0.9, doubleSided: true }),
+    steam: m.surface({ color: 0xe8904a, emissive: 0x9a3c12, emissiveIntensity: 0.45, roughness: 0.9, doubleSided: true }),
     emerald: m.surface({ color: 0x1f6a4a, roughness: 0.85, doubleSided: true }),
     plume: m.surface({ color: 0xf0ece0, roughness: 0.9, doubleSided: true }),
     urn: m.surface({ color: 0x6a1a10, emissive: 0xff8a3a, emissiveIntensity: 1.4, roughness: 0.15, metalness: 0.3 }),
@@ -131,6 +131,8 @@ export function gearKit(m: Materials): GearKit {
     kit.paint.map = kit.metal.map = kitAtlas(m.profile.smallTextures);
     kit.paint.needsUpdate = kit.metal.needsUpdate = true;
   }
+  // The tea spirit's smoke lets the light through.
+  Object.assign(kit.steam, { transparent: true, opacity: 0.62, depthWrite: false });
   // T8 (local FLUX.2 klein): matted, dirty fur for the Rattenmutter and the other fur parts. Neutral grey, so the
   // kit colours keep the hue; repeated 3 × 3 on the primitives' own UVs so the strands stay small.
   if (typeof document !== 'undefined') {
@@ -140,13 +142,24 @@ export function gearKit(m: Materials): GearKit {
       for (const mat of furMats) { mat.map = t; mat.needsUpdate = true; }
     });
     // T8: worn wool for the uniform and turnout coats (the kit colour gives Prussian blue, navy, grey-blue, soot).
-    const coatMats = [kit.garde, kit.officer, kit.navy, kit.zwcoat, kit.turnout];
+    const coatMats = [kit.cloth, kit.garde, kit.officer, kit.navy, kit.zwcoat, kit.turnout];
     loadPaintedTexture(new URL('../../../assets/textures/enemies/wool.webp', import.meta.url).href, 4, (t) => {
       t.repeat.set(2, 2);
       for (const mat of coatMats) { mat.map = t; mat.needsUpdate = true; }
+      for (const mat of cloths.splice(0)) { mat.map = t; mat.needsUpdate = true; }
     });
   }
   return kit;
+}
+
+/** Copies of the tailor's cloth made before the wool picture was in: they get it then. */
+const cloths: LitMaterial[] = [];
+/** This view's own copy of the tailor's cloth. */
+export function wearCloth(m: Materials): LitMaterial {
+  const c = gearKit(m).cloth.clone();
+  c.name = 'wear';
+  if (!c.map) cloths.push(c);
+  return c;
 }
 
 /** `pulse`: the speaker rings of this body, its own material so one Boxenkopf can swell alone. */
@@ -171,7 +184,7 @@ export function assemble(k: GearKit, parts: Part[], castShadow: boolean, pulse?:
     // death), and a body built meanwhile must still keep them as glows (review fix).
     const base = (mat.userData.baseEmissive as number | undefined) ?? (mat.userData.baseEmissive = mat.emissiveIntensity);
     const glow = base * Math.max(mat.emissive.r, mat.emissive.g, mat.emissive.b);
-    if (glow > 0.3) return m;
+    if (glow > 0.3 || mat.transparent) return m;
     return mat.metalness >= 0.6 ? 'metal' : 'paint';
   };
   const tris = new Map<string, number>();
@@ -210,37 +223,5 @@ export function cables(n: number, spread: number, r = 0.014, lit: 'neon' | 'cyan
   }
   return out;
 }
-/** A dark plug sleeve with a lit ring where a cable meets the body, aligned with the curve at `t` (0 or 1). */
-function plug(curve: CatmullRomCurve3, t: number, lit: 'neon' | 'cyan'): Part[] {
-  const at = curve.getPoint(t), dir = curve.getTangent(t);
-  const q = new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), dir);
-  const place = (g: BufferGeometry, k: number): BufferGeometry => g.applyQuaternion(q).translate(at.x + dir.x * k, at.y + dir.y * k, at.z + dir.z * k);
-  const into = t === 0 ? 1 : -1;
-  return [
-    [place(new CylinderGeometry(0.022, 0.026, 0.05, 10), into * 0.018), 'dark'],
-    [place(new TorusGeometry(0.022, 0.006, 4, 12).rotateX(Math.PI / 2), into * 0.045), lit],
-  ];
-}
-/**
- * WP5 Kabelghul (bust E13): five smooth cables that loop up off the skull and plug into the shoulder blades,
- * each with a sleeve at both ends; the loops differ in height so they read as a tangle, not a comb.
- */
-export function kabelLoops(lit: 'neon' | 'cyan'): Part[] {
-  const out: Part[] = [];
-  const loops: Array<[number, number, number]> = [[-0.1, 0.11, 0.9], [-0.05, 0.17, 1.05], [0.005, 0.14, 1], [0.055, 0.18, 1.1], [0.1, 0.1, 0.85]];
-  for (const [x, h, w] of loops) {
-    const c = new CatmullRomCurve3([[x * 0.5, 0.1, -0.06], [x * 1.2, 0.1 + h * 0.7, -0.12], [x * 1.8, 0.1 + h, -0.2 * w], [x * 2.1, 0.04 + h * 0.4, -0.27 * w], [x * 1.9, -0.08, -0.23], [x * 1.6, -0.17, -0.13]].map(([a, b, d]) => new Vector3(a, b, d)));
-    out.push([new TubeGeometry(c, 28, 0.014, 7, false), lit], ...plug(c, 0, lit), ...plug(c, 1, lit));
-  }
-  return out;
-}
 /** Two lit implant dots on the temple and the cheek (mounted on the head). */
 export const implants = (lit: 'neon' | 'cyan' = 'neon'): Part[] => [[tf(new SphereGeometry(0.022, 6, 4), 0.08, 0.06, 0.07), lit], [tf(new SphereGeometry(0.017, 6, 4), 0.09, 0.0, 0.07), lit]];
-
-/** Brocken vest profile (radius, height) from the waist to the shoulders, around spine_03. */
-export const VEST: Array<[number, number]> = [[0.2, -0.34], [0.226, -0.24], [0.255, -0.12], [0.268, -0.02], [0.262, 0.06], [0.22, 0.13]];
-/** A lathed shell along `profile`, open by `gap` at the front, `grow` pushes it out (bands over the vest). */
-export function vestShell(profile: Array<[number, number]>, gap: number, grow = 1): BufferGeometry {
-  const pts = profile.map(([r, y]) => new Vector2(r * grow, y));
-  return new LatheGeometry(pts, 24, gap / 2, Math.PI * 2 - gap).scale(1.2, 1, 0.98).translate(0, 0, 0.02);
-}

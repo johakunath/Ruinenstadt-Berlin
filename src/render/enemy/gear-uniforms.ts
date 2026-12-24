@@ -114,11 +114,11 @@ export function gearUniforms(c: GearCtx, kind: GearKind): boolean {
       const head = fit.box(['Head']), hp = fit.at('Head');
       const at = new Vector3(head.c.x, head.max.y - 0.09, head.c.z - 0.02);
       const flames: Part[] = [];
-      for (const [x, z, h, r, lean] of [[0, 0.02, 0.34, 0.075, -0.15], [0.07, -0.05, 0.26, 0.06, -0.35], [-0.07, -0.04, 0.27, 0.06, -0.3], [0.1, 0.07, 0.18, 0.045, 0.1], [-0.1, 0.06, 0.2, 0.045, 0.15], [0, -0.13, 0.2, 0.055, -0.6], [0.16, -0.1, 0.13, 0.035, -0.4], [-0.15, -0.12, 0.14, 0.035, -0.5]] as const) {
+      for (const [x, z, h, r, lean] of [[0, 0.02, 0.34, 0.075, -0.15], [0.07, -0.05, 0.26, 0.06, -0.35], [-0.07, -0.04, 0.27, 0.06, -0.3], [0.075, 0.06, 0.18, 0.045, 0.1], [-0.075, 0.05, 0.2, 0.045, 0.15], [0, -0.13, 0.2, 0.055, -0.6], [0.11, -0.08, 0.13, 0.035, -0.4], [-0.105, -0.1, 0.14, 0.035, -0.5]] as const) {
         // H3 (Johannes): the flames stand higher.
         const hh = h * 1.65;
-        flames.push([tf(new ConeGeometry(r, hh, 7), x, 0.13 + hh / 2 - 0.02, z, lean, 0, x * 2), 'helmFire']);
-        flames.push([tf(new ConeGeometry(r * 0.5, hh * 0.6, 6), x, 0.13 + hh * 0.28, z + 0.01, lean, 0, x * 2), 'helmFlame']);
+        flames.push([tf(new ConeGeometry(r, hh, 7), x, hh / 2 - 0.02, z, lean, 0, x * 2), 'helmFire']);
+        flames.push([tf(new ConeGeometry(r * 0.5, hh * 0.6, 6), x, hh * 0.28, z + 0.01, lean, 0, x * 2), 'helmFlame']);
       }
       // The fire keeps burning upwards when he throws his head back.
       hangOn(mount('Head', flames, at.y - hp.y, at.z - hp.z, at.x - hp.x), 0.75);
