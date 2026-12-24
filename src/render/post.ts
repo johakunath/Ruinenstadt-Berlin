@@ -14,7 +14,7 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import type { Look } from './looks';
 import type { Profile } from './profile';
-import { HeroOutline } from './hero-outline';
+import { type Giant, HeroOutline } from './hero-outline';
 import { MirrorPass } from './mirror';
 import { type Air, AirPass, type AirSource } from './air';
 
@@ -141,6 +141,7 @@ export class Post {
     air?: { air: Air; source: AirSource; shafts: boolean },
     /** The map has puddles or water that mirror (`map/wear.ts`). */
     mirror = false,
+    giants?: () => readonly Giant[],
   ) {
     // Leistung: the beauty target carries depth for the ink pass (both composer buffers get a copy).
     const beautyDepth = profile.inkFromBeauty && look.outline > 0 && profile.msaa === 0;
@@ -186,7 +187,7 @@ export class Post {
       this.air = new AirPass(this.gbuffer.depthTexture, air.air, air.source, camera, air.shafts && profile.id === 'qualitaet');
       this.composer.addPass(this.air);
     }
-    this.heroOutline = new HeroOutline(scene, camera, heroBounds, enemyBounds, lootBounds);
+    this.heroOutline = new HeroOutline(scene, camera, heroBounds, enemyBounds, lootBounds, giants);
     this.composer.addPass(this.heroOutline);
     this.bloom = new UnrealBloomPass(new Vector2(4, 4), 0.42 * profile.bloomStrength * look.bloom, 0.5, 1.0);
     this.composer.addPass(this.bloom);
