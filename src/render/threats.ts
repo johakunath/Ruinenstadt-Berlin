@@ -1,6 +1,7 @@
 // What enemies put into the world (M12): marked circles that fill until they go off, rush lines,
 // shots, burning and acid ground, roar rings, the gold ring under an open body. Pooled, unlit,
-// on the FX layer: no lights, no shadows, the same cost on both profiles.
+// on the FX layer: no lights, no shadows, the same cost on both profiles. Circles, sectors, strips, rush lines and
+// burning ground are one draw call together (`danger-marks.ts`).
 // M12c: the Wachdrohne's searchlight (a decal and a beam per spot, at most two), the pink ring under a
 // winding Boxenkopf, sparks over dazed drones. Each visible piece is one draw call, nothing else.
 // M15: hour sectors of the Weltzeituhr (ring slices), its minute hand (a turning strip), green root
@@ -10,7 +11,7 @@
 // gold ring under a guarded Ringvater and a warm one under the real Spiegelpaar, the Conférencier's spotlight from
 // above. Each visible piece is one draw call; no lights.
 import {
-  AdditiveBlending, CircleGeometry, Color, ConeGeometry, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, RingGeometry, SphereGeometry, Sprite, SpriteMaterial,
+  AdditiveBlending, CircleGeometry, ConeGeometry, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, RingGeometry, SphereGeometry, Sprite, SpriteMaterial,
   Vector3,
 } from 'three';
 import { BOSS, THREAT } from '../data/enemies';
@@ -20,14 +21,14 @@ import { sweepAngle } from '../sim/threats';
 import type { Sim, SimEvent } from '../sim/types';
 import type { Emitters } from './abilities';
 import { groundY } from './ground';
+import { DangerMarks, STYLE, styleOf } from './danger-marks';
 import { FX_LAYER } from './layers';
-import { paintGlow } from './paint';
 import { ownHeight } from './enemies';
 
 const BARS = 18;
 /** Where the life bar floats, per body. */
 const BAR_Y = { zombie: 2.05, human: 2.05, female: 2, raptor: 1.55, rex: 3.9, crow: 2.2, rat: 0.6, drone: 2.4, mech: 2.3, mechBig: 4, kern: 1.25, koloss: 6.5, clock: 9, carpet: 2.3 } as const;
-const ZONES = 18, LINES = 6, SHOTS = 96, HAZARDS = 60, WAVES = 8, OPEN = 6, SPOTS = 2, PULSES = 6, SECTORS = 5, HANDS = 2, STRIPS = 3, MARKS = 2;
+const SHOTS = 96, WAVES = 8, OPEN = 6, SPOTS = 2, PULSES = 6, MARKS = 2;
 const ZONE_COLOR = {
   slam: 0xff4a1e, flame: 0xff7a1e, bomb: 0xff2a2a, tail: 0xff4a1e, acid: 0x8fe04a, shove: 0xffa03a, land: 0x43d1cf, root: 0x97c459, slab: 0xffa03a, hour: 0xff3a2a,
   // M16: white-violet shard bursts, the Logenbrecher's crimson blow, the prism ray, the gold applause.
@@ -35,12 +36,9 @@ const ZONE_COLOR = {
   // M18: the Tee-Ifrit's glass (tea amber), the Sultan's carpet strip (ruby).
   tea: 0xffa040, carpet: 0xd0284a,
 } as const;
-/** Hour sector geometry: inner radius as a share of the outer (3 of 9 m), one of 24 slices, centred on angle 0. */
-const SECTOR_IN = BOSS.weltzeituhr.r0 / BOSS.weltzeituhr.r1, SECTOR_HALF = Math.PI / 24;
 const up = new Vector3(0, 1, 0);
 const dirV = new Vector3();
 const m4 = new Matrix4();
-const col = new Color();
 
 function fx<T extends Mesh | InstancedMesh>(m: T, order = 3): T {
   m.layers.set(FX_LAYER);
@@ -58,8 +56,8 @@ const flat = (m: Mesh): Mesh => {
 export class ThreatView {
   readonly group = new Group();
   private readonly rng = new Rng(11);
-  private readonly zones: Array<{ rim: Mesh; fill: Mesh }> = [];
-  private readonly lines: Mesh[] = [];
+  /** Every filling mark on the ground, rush lines and burning ground: one draw call. */
+  private readonly danger = new DangerMarks();
   private readonly waves: Mesh[] = [];
   private readonly open: Mesh[] = [];
   private readonly spots: Array<{ rim: Mesh; fill: Mesh; beam: Mesh }> = [];
@@ -68,14 +66,10 @@ export class ThreatView {
   private readonly held: Mesh;
   private readonly globs: InstancedMesh;
   private readonly bossShots: InstancedMesh;
-  private readonly hazards: InstancedMesh;
   private readonly bars: Array<{ back: Sprite; fill: Sprite }> = [];
-  private readonly sectors: Array<{ rim: Mesh; fill: Mesh }> = [];
-  private readonly hands: Mesh[] = [];
   /** M15: the green roots round a hero a Wurzler holds. */
   private readonly roots: Mesh;
-  /** M16: the Diva's prism strips, and the rings that mark a guarded Ringvater and the real Spiegelpaar. */
-  private readonly strips: Mesh[] = [];
+  /** M16: the rings that mark a guarded Ringvater and the real Spiegelpaar. */
   private readonly marks: Mesh[] = [];
   private time = 0;
 
@@ -94,46 +88,13 @@ export class ThreatView {
       };
       this.bars.push({ back: mk(0x120c0a, 8), fill: mk(0xd8452e, 9) });
     }
-    for (let i = 0; i < ZONES; i++) {
-      const rim = fx(flat(new Mesh(new RingGeometry(0.93, 1, 48), add(0xff4a1e, 0.85))), 2);
-      const fill = fx(flat(new Mesh(new CircleGeometry(1, 36), add(0xff4a1e, 0.3))), 2);
-      this.group.add(rim, fill);
-      this.zones.push({ rim, fill });
-    }
-    for (let i = 0; i < SECTORS; i++) {
-      const rim = fx(flat(new Mesh(new RingGeometry(SECTOR_IN, 1, 6, 1, -SECTOR_HALF, SECTOR_HALF * 2), add(0xff3a2a, 0.5))), 2);
-      const fill = fx(flat(new Mesh(new RingGeometry(SECTOR_IN, 1, 6, 1, -SECTOR_HALF, SECTOR_HALF * 2), add(0xff3a2a, 0.3))), 2);
-      this.group.add(rim, fill);
-      this.sectors.push({ rim, fill });
-    }
-    for (let i = 0; i < HANDS; i++) {
-      const g = new PlaneGeometry(1, 1);
-      g.translate(0, 0.5, 0);
-      const m = fx(new Mesh(g, add(0xff2a1e, 0.5)), 3);
-      m.visible = false;
-      this.group.add(m);
-      this.hands.push(m);
-    }
+    this.group.add(this.danger.mesh);
     this.roots = fx(flat(new Mesh(new RingGeometry(0.35, 0.62, 10, 1), add(0x97c459, 0.8))), 3);
     this.group.add(this.roots);
-    for (let i = 0; i < STRIPS; i++) {
-      const m = fx(new Mesh(new PlaneGeometry(1, 1), add(ZONE_COLOR.prism, 0.4)), 2);
-      m.visible = false;
-      this.group.add(m);
-      this.strips.push(m);
-    }
     for (let i = 0; i < MARKS; i++) {
       const m = fx(flat(new Mesh(new RingGeometry(0.88, 1, 40), add(0xf2d14b, 0.8))), 2);
       this.group.add(m);
       this.marks.push(m);
-    }
-    for (let i = 0; i < LINES; i++) {
-      const g = new PlaneGeometry(1, 1);
-      g.translate(0, 0.5, 0);
-      const m = fx(new Mesh(g, add(0xff3a1e, 0.4)), 2);
-      m.visible = false;
-      this.group.add(m);
-      this.lines.push(m);
     }
     for (let i = 0; i < WAVES; i++) {
       const m = fx(flat(new Mesh(new RingGeometry(0.955, 1, 72), add(0xff5a8a, 0.9))), 3);
@@ -172,11 +133,6 @@ export class ThreatView {
     };
     this.globs = inst(1, 0xc8ff7a);
     this.bossShots = inst(1, 0xffb060);
-    const disc = new PlaneGeometry(2.6, 2.6);
-    disc.rotateX(-Math.PI / 2);
-    this.hazards = fx(new InstancedMesh(disc, new MeshBasicMaterial({ map: paintGlow('rgba(255,255,255,1)', 'rgba(255,255,255,0)'), transparent: true, blending: AdditiveBlending, depthWrite: false, fog: false }), HAZARDS), 2);
-    this.hazards.count = 0;
-    this.group.add(this.hazards);
   }
 
   onEvent(ev: SimEvent): void {
@@ -208,77 +164,26 @@ export class ThreatView {
     }
   }
 
-  private drawZone(m: { rim: Mesh; fill: Mesh }, z: Sim['threats']['zones'][number], k: number, y: number): void {
-    m.rim.visible = m.fill.visible = true;
-    m.rim.position.set(z.x, y, z.z);
-    m.fill.position.set(z.x, y, z.z);
-    m.rim.scale.setScalar(z.r);
-    m.fill.scale.setScalar(z.r * Math.max(0.05, k));
-    const c = ZONE_COLOR[z.kind];
-    (m.rim.material as MeshBasicMaterial).color.setHex(c);
-    (m.fill.material as MeshBasicMaterial).color.setHex(k > 0.85 ? 0xffd6a0 : c);
-    (m.fill.material as MeshBasicMaterial).opacity = 0.22 + 0.3 * k;
-  }
-
   update(s: Sim, alpha: number, dt: number): void {
     this.time += dt;
     const T = s.threats;
     const E = this.emit;
     const R = this.rng;
 
-    // Marked circles: the fill grows to the rim, then the circle goes off. Hour sectors are slices of a ring.
-    let nz = 0, ns = 0, nt = 0;
+    // Marked circles, slices of a ring and strips: the fill grows to the border, then the mark goes off.
+    const D = this.danger;
+    D.begin(this.time);
     for (const z of T.zones) {
-      const k = 1 - Math.max(0, z.t) / z.max;
-      const y = groundY(z.x, z.z) + 0.07;
-      if (z.line) {
-        // M16 prism ray: a thin strip on the ground while it winds up, the full width bright while it hits.
-        if (nt >= STRIPS) continue;
-        const m = this.strips[nt++]!;
-        m.visible = true;
-        m.position.set(z.x, y + 0.02, z.z);
-        m.rotation.set(Math.PI / 2, Math.atan2(z.line.dx, z.line.dz), 0, 'YXZ');
-        const live = z.t <= 0;
-        m.scale.set(live ? z.line.width : z.line.width * (0.15 + 0.35 * k), z.line.half * 2, 1);
-        (m.material as MeshBasicMaterial).opacity = live ? 0.85 : 0.18 + 0.3 * k + 0.1 * Math.sin(this.time * 30) ** 2;
-        // M18: the Sultan's carpet strip is ruby, bright gold while it hits.
-        const rug = z.kind === 'carpet';
-        (m.material as MeshBasicMaterial).color.setHex(live ? (rug ? 0xffd070 : 0xffffff) : rug ? ZONE_COLOR.carpet : ZONE_COLOR.prism);
-        continue;
-      }
-      if (z.sector) {
-        if (ns >= SECTORS) continue;
-        const m = this.sectors[ns++]!;
-        m.rim.visible = m.fill.visible = true;
-        for (const q of [m.rim, m.fill]) {
-          q.position.set(z.x, y, z.z);
-          q.scale.setScalar(z.r);
-          // Ring angle θ lies at sim angle θ + 90° once the mesh is laid flat.
-          q.rotation.z = z.sector.a - Math.PI / 2;
-        }
-        (m.rim.material as MeshBasicMaterial).opacity = 0.35 + 0.25 * Math.sin(this.time * 18) ** 2;
-        (m.fill.material as MeshBasicMaterial).color.setHex(k > 0.85 ? 0xffd6a0 : ZONE_COLOR.hour);
-        (m.fill.material as MeshBasicMaterial).opacity = 0.12 + 0.45 * k;
-        continue;
-      }
-      if (nz >= ZONES) continue;
-      this.drawZone(this.zones[nz++]!, z, k, y);
+      const k = 1 - Math.max(0, z.t) / z.max, y = groundY(z.x, z.z) + 0.07, c = ZONE_COLOR[z.kind], style = styleOf(z.kind);
+      if (z.line) D.ray(z.x, y + 0.02, z.z, Math.atan2(z.line.dx, z.line.dz), z.line.width / 2, z.line.half, k, z.t <= 0, style, c);
+      else if (z.sector) D.sector(z.x, y, z.z, z.sector.a, z.sector.r0, z.r, k, c);
+      else D.circle(z.x, y, z.z, z.r, k, style, c);
     }
-    for (let i = nz; i < ZONES; i++) this.zones[i]!.rim.visible = this.zones[i]!.fill.visible = false;
-    for (let i = nt; i < STRIPS; i++) this.strips[i]!.visible = false;
-    for (let i = ns; i < SECTORS; i++) this.sectors[i]!.rim.visible = this.sectors[i]!.fill.visible = false;
-
     // The minute hand: faint while it is only shown, bright while it sweeps.
-    this.hands.forEach((m, i) => {
-      const w = T.sweeps[i];
-      m.visible = !!w;
-      if (!w) return;
-      const t = w.t - w.wind + dt * alpha;
-      m.position.set(w.x, groundY(w.x, w.z) + 0.09, w.z);
-      m.rotation.set(Math.PI / 2, sweepAngle(w, t), 0, 'YXZ');
-      m.scale.set(w.width * 2, w.r, 1);
-      (m.material as MeshBasicMaterial).opacity = t < 0 ? 0.2 + 0.25 * (w.t / w.wind) : 0.85;
-    });
+    for (const w of T.sweeps) {
+      const t = w.t - w.wind + dt * alpha, yaw = sweepAngle(w, t), half = w.r / 2;
+      D.ray(w.x + Math.sin(yaw) * half, groundY(w.x, w.z) + 0.09, w.z + Math.cos(yaw) * half, yaw, w.width, half, Math.min(1, w.t / w.wind), t >= 0, STYLE.blow, 0xff2a1e);
+    }
 
     // Roots round a held hero (a Wurzler; the Türsteher's grab shows its own pink ring below).
     const p = s.player;
@@ -291,7 +196,7 @@ export class ThreatView {
 
 
     // Rush lines while a pounce, lunge, dive or charge winds up; the gold ring under open bodies.
-    let nl = 0, no = 0, np = 0, nm = 0;
+    let no = 0, np = 0, nm = 0;
     for (const e of s.enemies) {
       if (e.state === 'dead') continue;
       const x = lerp(e.px, e.x, alpha), z = lerp(e.pz, e.z, alpha);
@@ -330,15 +235,9 @@ export class ThreatView {
       // Dazed drones spark.
       if (e.kind === 'drone' && e.rest > 0 && R.next() < dt * 14) E.glow(x, groundY(x, z) + 0.6, z, R.range(-1.5, 1.5), R.range(0.5, 2.5), R.range(-1.5, 1.5), R.range(0.15, 0.3), 0.06, 3, 4.5, 6, 6);
       // M18: the Teppichschlinger's dive is marked (its line is locked at the start of the wind-up).
-      if (e.state === 'special' && sp && sp.speed > 0 && (sp.kind !== 'dive' || e.kind === 'teppich') && e.stateT < sp.wind && nl < LINES) {
-        const m = this.lines[nl++]!;
-        const k = e.stateT / sp.wind;
-        m.visible = true;
-        m.position.set(x, groundY(x, z) + 0.06, z);
+      if (e.state === 'special' && sp && sp.speed > 0 && (sp.kind !== 'dive' || e.kind === 'teppich') && e.stateT < sp.wind) {
         // The strip lies on the ground and runs from the body along the locked direction.
-        m.rotation.set(Math.PI / 2, Math.atan2(sp.dx, sp.dz), 0, 'YXZ');
-        m.scale.set(e.def.radius * 2, sp.speed * sp.go + e.def.radius, 1);
-        (m.material as MeshBasicMaterial).opacity = 0.16 + 0.4 * k;
+        D.rush(x, groundY(x, z) + 0.06, z, Math.atan2(sp.dx, sp.dz), e.def.radius, sp.speed * sp.go + e.def.radius, e.stateT / sp.wind, 0xff3a1e);
       }
       if (e.open > 0 && no < OPEN) {
         const m = this.open[no++]!;
@@ -349,7 +248,6 @@ export class ThreatView {
         (m.material as MeshBasicMaterial).opacity = Math.min(0.9, e.open * 3);
       }
     }
-    for (let i = nl; i < LINES; i++) this.lines[i]!.visible = false;
     for (let i = no; i < OPEN; i++) this.open[i]!.visible = false;
     for (let i = np; i < PULSES; i++) this.pulses[i]!.visible = false;
     for (let i = nm; i < MARKS; i++) this.marks[i]!.visible = false;
@@ -433,20 +331,12 @@ export class ThreatView {
     this.bossShots.count = nb;
     this.globs.instanceMatrix.needsUpdate = this.bossShots.instanceMatrix.needsUpdate = true;
 
-    // Ground hazards: fire trails glow orange, acid green.
-    let nh = 0;
+    // Ground hazards: burning ground and acid pools.
     for (const h of T.hazards) {
-      if (nh >= HAZARDS) break;
-      const fade = Math.min(1, h.t * 1.5) * Math.min(1, (h.max - h.t) * 6 + 0.2);
-      m4.makeScale(h.r, 1, h.r).setPosition(h.x, groundY(h.x, h.z) + 0.06, h.z);
-      this.hazards.setMatrixAt(nh, m4);
-      col.setHex(h.kind === 'fire' ? 0xff7a2a : 0x8ad040).multiplyScalar(fade * (0.75 + 0.25 * Math.sin(this.time * 12 + h.x * 3)));
-      this.hazards.setColorAt(nh++, col);
+      D.pool(h.x, groundY(h.x, h.z) + 0.06, h.z, h.r, Math.min(1, h.t * 1.5) * Math.min(1, (h.max - h.t) * 6 + 0.2), h.kind === 'fire');
       if (R.next() < dt * 5) E.glow(h.x + R.range(-h.r, h.r) * 0.6, groundY(h.x, h.z) + 0.1, h.z + R.range(-h.r, h.r) * 0.6, 0, R.range(1, 2.4), 0, R.range(0.3, 0.6), R.range(0.2, 0.4), h.kind === 'fire' ? 1.5 : 0.5, h.kind === 'fire' ? 0.6 : 1.6, 0.12, -1.2, 0.3);
     }
-    this.hazards.count = nh;
-    this.hazards.instanceMatrix.needsUpdate = true;
-    if (this.hazards.instanceColor) this.hazards.instanceColor.needsUpdate = true;
+    D.end();
 
     // Roar rings.
     this.waves.forEach((m, i) => {

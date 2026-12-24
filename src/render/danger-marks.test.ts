@@ -1,0 +1,50 @@
+import { Matrix4, Vector3 } from 'three';
+import { describe, expect, it } from 'vitest';
+import type { ZoneKind } from '../sim/threats';
+import { DangerMarks, SHAPE, STYLE, styleOf } from './danger-marks';
+
+const corners = (d: DangerMarks, i: number): Vector3[] => {
+  const m = new Matrix4();
+  d.mesh.getMatrixAt(i, m);
+  return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, z]) => new Vector3(x!, 0, z!).applyMatrix4(m));
+};
+
+describe('danger marks', () => {
+  it('all marks share one mesh, and an empty frame draws nothing', () => {
+    const d = new DangerMarks();
+    d.begin(0);
+    d.circle(0, 0, 0, 2, 0.5, STYLE.blow, 0xff0000);
+    d.pool(4, 0, 0, 1, 1, true);
+    d.end();
+    expect([d.mesh.count, d.mesh.visible]).toEqual([2, true]);
+    d.begin(1);
+    d.end();
+    expect([d.mesh.count, d.mesh.visible]).toEqual([0, false]);
+    for (let i = 0; i < 400; i++) d.circle(i, 0, 0, 1, 0.5, STYLE.fire, 0xff0000);
+    expect(d.count).toBeLessThan(200);
+  });
+
+  it('the quad covers the whole area that hits', () => {
+    const d = new DangerMarks();
+    d.begin(0);
+    d.circle(3, 0, -2, 2.6, 0.5, STYLE.blow, 0xff0000);
+    d.rush(1, 0, 1, Math.PI / 2, 0.8, 10, 0.5, 0xff0000);
+    d.sector(0, 0, 0, 0, 3, 9, 0.5, 0xff0000);
+    const [c, r, s] = [0, 1, 2].map((i) => corners(d, i));
+    const span = (v: Vector3[], k: 'x' | 'z'): number[] => [Math.min(...v.map((p) => p[k])), Math.max(...v.map((p) => p[k]))];
+    expect(span(c!, 'x')[0]).toBeLessThan(0.4);
+    expect(span(c!, 'z')[1]).toBeGreaterThan(0.6);
+    // A rush towards +x from (1, 1) reaches x = 11 and does not start far behind the body.
+    expect(span(r!, 'x')[1]).toBeGreaterThan(11);
+    expect(span(r!, 'x')[0]).toBeGreaterThan(0.5);
+    expect(span(s!, 'z')[0]).toBeLessThan(3);
+    expect(span(s!, 'z')[1]).toBeGreaterThan(9);
+    expect(span(s!, 'x')[1]).toBeGreaterThan(9 * Math.sin(Math.PI / 24));
+  });
+
+  it('every kind of zone has a drawing, and the shapes differ', () => {
+    const kinds: ZoneKind[] = ['slam', 'flame', 'bomb', 'tail', 'acid', 'shove', 'land', 'root', 'slab', 'hour', 'shard', 'faust', 'prism', 'applause', 'tea', 'carpet'];
+    for (const k of kinds) expect(Object.values(STYLE)).toContain(styleOf(k));
+    expect(new Set(Object.values(SHAPE)).size).toBe(5);
+  });
+});
