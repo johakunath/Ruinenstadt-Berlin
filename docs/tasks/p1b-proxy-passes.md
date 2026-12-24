@@ -32,3 +32,15 @@ Draw calls per frame at the three Xhain spots are at or below 280 on shadow fram
 
 ## Not in scope
 Material merging (row 5 of the ranking), 24 m chunks (row 7, try after this), hero mesh merging.
+
+## Tried and dropped: joining small batches of neighbouring chunks (2026-12-24)
+
+Many draws are under 200 triangles (Ku'damm 26,179: 78 of 177 in the main pass), so batches under 400 triangles of the same material were merged with the neighbouring chunks. Total calls on Qualität:
+
+| Spot | before | 64 m blocks | only within 12 m radius | only within 20 m radius |
+|---|---|---|---|---|
+| Charlottenburg 26,179 | 485 | 538 | 490 | 483 |
+| Mitte -34,-148 | 359 | 354 | 361 | 365 |
+| Köpenick 11,-37 | 386 | 425 | 386 | 396 |
+
+The merged meshes have larger bounds and are culled less often, which eats the gain. The proxy passes above stay the way to go.
