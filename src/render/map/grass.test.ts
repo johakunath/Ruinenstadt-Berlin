@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { xhainMap } from '../../data/xhain';
-import { GRASS_DENSITY, GrassField, grassSpots } from './grass';
+import { charlottenburgMap } from '../../data/charlottenburg';
+import { GRASS_DENSITY, GrassField, grassSpots, trackGrass } from './grass';
 
 describe('grass tufts', () => {
   const m = xhainMap(1), field = new GrassField(0, 0, 32, 32, 1);
@@ -23,5 +24,16 @@ describe('grass tufts', () => {
   it('Leistung draws none, Ausgewogen fewer than Qualität', () => {
     expect(GRASS_DENSITY.leistung).toBe(0);
     expect(GRASS_DENSITY.ausgewogen).toBeLessThan(GRASS_DENSITY.qualitaet / 2);
+  });
+
+  it('the Allee track is planted, its lanes, junctions and other maps are not', () => {
+    const c = charlottenburgMap(1), on = trackGrass(c)!;
+    // Middle of the Kurfürstendamm, then 5 m to the side on the carriageway, then the crossing at Breitscheidplatz.
+    expect(on(8, 178)).toBe(true);
+    expect(on(8, 184)).toBe(false);
+    expect(on(108, 157)).toBe(false);
+    expect(trackGrass(m)).toBeNull();
+    const none = new GrassField(0, 160, 32, 192, 1), planted = grassSpots(c, none, () => false, 0, 160, 2, on).spot;
+    expect(planted.length / 4).toBeGreaterThan(100);
   });
 });

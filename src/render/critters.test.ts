@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { generateLots, isWater, mapLevel, tunnelWalk, type MapDef } from '../data/map';
 import { koepenickMap } from '../data/koepenick';
 import { tunnelMap } from '../data/tunnel';
+import { weddingMap } from '../data/wedding';
 import { createSim } from '../sim/sim';
 import { colliderDistance } from '../sim/collide';
 import { ColliderIndex, CrownIndex, critterKinds, duckSite, nearWall, pigeonSite, ratSite, type SiteWorld } from './critter-sites';
@@ -58,6 +59,16 @@ describe('P18 critter sites', () => {
     expect(n).toBeGreaterThan(20);
   });
 
+  it('pigeons stay out of the walk-in pub', () => {
+    const wed = world(weddingMap(1)), room = wed.m.encounters.find((e) => e.room)!.room!;
+    let n = 0;
+    for (let u = -room.hx; u <= room.hx; u += 0.5) for (let v = -room.hz; v <= room.hz; v += 0.5) {
+      const c = Math.cos(room.rot), k = Math.sin(room.rot);
+      if (pigeonSite(wed, room.x + u * c + v * k, room.z - u * k + v * c)) n++;
+    }
+    expect(n).toBe(0);
+  });
+
   it('rats keep to free ground beside walls, never inside a collider', () => {
     let n = 0;
     for (let x = -20; x <= 48; x += 0.7) {
@@ -93,14 +104,15 @@ describe('P18 critters view', { timeout: 30000 }, () => {
     const sim = createSim({ level: levelOf(m), seed: 3 });
     const c = new Critters(new Materials({} as Look, profile), m, profile, { load: false });
     const before = JSON.stringify([sim.player, sim.enemies.map((e) => [e.x, e.z, e.hp])]);
-    let ms = 0;
+    const costs: number[] = [];
     for (let i = 0; i < frames; i++) {
       c.update(sim, 1 / 60, x, z);
-      if (i > 10) ms = Math.max(ms, c.ms);
+      if (i > 10) costs.push(c.ms);
     }
     // Render side only: the sim is untouched.
     expect(JSON.stringify([sim.player, sim.enemies.map((e) => [e.x, e.z, e.hp])])).toBe(before);
-    return { c, ms };
+    // The third-worst frame: a pause of the machine hits single frames, real work many.
+    return { c, ms: costs.sort((a, b) => b - a)[2]! };
   };
 
   it('fills the Altstadt with pigeons and rats, ducks stay in the water, the sim stays as it was', () => {
@@ -140,7 +152,7 @@ describe('P18 critters view', { timeout: 30000 }, () => {
     expect(n.rat).toBeGreaterThanOrEqual(2);
     expect(n.duck ?? 0).toBe(0);
     expect(n.pigeon ?? 0).toBe(0);
-    expect(ms).toBeLessThan(5);
+    expect(ms).toBeLessThan(1);
     const lean = run(koep, 10, 0, 300, PROFILES.leistung).c.counts();
     expect(lean.pigeon).toBeLessThanOrEqual(7);
   });

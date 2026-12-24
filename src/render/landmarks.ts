@@ -5,7 +5,7 @@
 // the wheel keep real proportions for zoomed-out views and the minimap.
 import type { GlbPropKind } from './glb-props';
 import { BufferAttribute, BufferGeometry, CircleGeometry, ConeGeometry, CylinderGeometry, Euler, Matrix4, PlaneGeometry, Quaternion, SphereGeometry, TorusGeometry, Vector3, type Material } from 'three';
-import type { Landmark, Pt } from '../data/map';
+import { type Landmark, landmarkColliders, type Pt } from '../data/map';
 import { rectPoly } from '../data/cut';
 import { Rng } from '../sim/math';
 import type { ChunkBuilder } from './map-world';
@@ -524,13 +524,21 @@ function sbahnhof(b: ChunkBuilder, l: Landmark): void {
  * (a footprint lid was a black slab over the garden). Null: cap the whole footprint.
  */
 export function landmarkCutCaps(l: Landmark): Pt[][] | null {
-  if (l.kind !== 'mueggelturm') return null;
+  if (l.kind !== 'mueggelturm') return openCaps(l);
   const { tx, tz, T, px, pw, pd, pz } = mueggelDims(l);
   const rect = (x: number, z: number, w: number, d: number): Pt[] => {
     const c = worldPt(l, x, 0, z);
     return rectPoly({ x: c.x, z: c.z, rot: l.rot, hw: w / 2, hd: d / 2 });
   };
   return [rect(tx, tz, T + 0.3, T + 0.3), rect(px, pz - pd / 4, pw + 1.0, pd / 2 + 1.0)];
+}
+
+/** Caps of a landmark one walks through (gates, stations): its solid parts, the passages stay open. Null: a closed one. */
+function openCaps(l: Landmark): Pt[][] | null {
+  if (l.walkUnder) return [];
+  const parts = landmarkColliders(l);
+  if (parts.length < 2) return null;
+  return parts.flatMap((c) => (c.kind === 'box' && Math.min(c.hx, c.hz) > 0.3 ? [rectPoly({ x: c.x, z: c.z, rot: c.rot, hw: c.hx, hd: c.hz })] : []));
 }
 
 /** Müggelturm layout in the landmark frame: tower centre and side, pavilion centre and size. */

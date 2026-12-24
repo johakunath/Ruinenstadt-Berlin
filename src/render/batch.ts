@@ -3,7 +3,7 @@
 import { Box3, BoxGeometry, BufferAttribute, BufferGeometry, Matrix4, Vector3, type Material, Mesh, MeshBasicMaterial } from 'three';
 import { OCCLUDER_LAYER } from './layers';
 
-type RGB = readonly [number, number, number];
+export type RGB = readonly [number, number, number];
 const WHITE: RGB = [1, 1, 1];
 const v = new Vector3();
 const n = new Vector3();
@@ -183,13 +183,41 @@ export class Batch {
     g.setAttribute('normal', new BufferAttribute(new Float32Array(this.normals), 3));
     g.setAttribute('uv', new BufferAttribute(new Float32Array(this.uvs), 2));
     g.setAttribute('color', new BufferAttribute(new Float32Array(this.colors), 3));
-    const index = this.positions.length / 3 > 65535 ? new Uint32Array(this.indices) : new Uint16Array(this.indices);
+    const { order, cuts, capFrom } = capsLast(this.indices, this.cuts);
+    const index = this.positions.length / 3 > 65535 ? new Uint32Array(order) : new Uint16Array(order);
     g.setIndex(new BufferAttribute(index, 1));
-    g.userData.cuts = cutRanges(index, this.cuts);
+    g.userData.cuts = cutRanges(index, cuts);
+    // Caps cost nothing until a part is cut: they lie behind the draw range (`Cutaway`).
+    if (capFrom < order.length) { g.userData.capFrom = capFrom; g.setDrawRange(0, capFrom); }
     g.computeBoundingSphere();
     g.computeBoundingBox();
     return g;
   }
+}
+
+/** The same triangles with all cap ranges moved to the end, the ranges shifted along; `capFrom` is the first cap index. */
+function capsLast(indices: number[], ranges: readonly Range[]): { order: number[]; cuts: Range[]; capFrom: number } {
+  const caps = ranges.filter((c) => c.cap).sort((a, b) => a.start - b.start);
+  if (!caps.length) return { order: indices, cuts: [...ranges], capFrom: indices.length };
+  const order: number[] = [], tail: number[] = [], moved = new Map<Range, number>();
+  let from = 0;
+  const copy = (to: number): void => { for (let i = from; i < to; i++) order.push(indices[i]!); };
+  for (const c of caps) {
+    copy(c.start);
+    moved.set(c, tail.length);
+    for (let i = 0; i < c.count; i++) tail.push(indices[c.start + i]!);
+    from = c.start + c.count;
+  }
+  copy(indices.length);
+  const capFrom = order.length;
+  for (const i of tail) order.push(i);
+  const cuts = ranges.map((r) => {
+    if (r.cap) return { ...r, start: capFrom + moved.get(r)! };
+    let before = 0;
+    for (const c of caps) if (c.start < r.start) before += c.count;
+    return { ...r, start: r.start - before };
+  });
+  return { order, cuts, capFrom };
 }
 
 /** Index ranges with their shown indices; cap ranges start hidden (degenerate). */

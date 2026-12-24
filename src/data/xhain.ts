@@ -222,6 +222,10 @@ export function xhainMap(scale = 1): MapDef {
   ];
 
   const U1_CUT = { h: 2, reach: 15 };
+  /** Landmark angle whose long side (hx) runs along the line direction (dx, dz). */
+  const alongRail = (dx: number, dz: number): number => Math.atan2(-dz, dx);
+  /** V1 B cut for landmarks with walkable ground right behind them: at 2 m the wall hides about 2 m of it, at 4.3 m twice that. */
+  const LOW = { h: 2 };
   const L = (kind: Landmark['kind'], x: number, z: number, rot: number, hx: number, hz: number, clear = 3, extra: Partial<Landmark> = {}): Landmark => ({ kind, x: x * s, z: z * s, rot, hx, hz, clear, ...extra });
   const stadtbahnRot = Math.atan2(-50, -28);
   const landmarks: Landmark[] = [
@@ -232,17 +236,17 @@ export function xhainMap(scale = 1): MapDef {
     { kind: 'oberbaum', x: 0, z: 0, rot: OBERBAUM_ROT, hx: 0, hz: 0, clear: 0 },
     L('wachturm', -226, -96, 0, 1.6, 1.6, 2),
     L('thomaskirche', -114, -34, 0, 8, 11, 2, { cut: {} }),
-    L('rauchhaus', -236, -30, 90 * DEG, 5.5, 8, 2),
+    L('rauchhaus', -236, -30, 90 * DEG, 5.5, 8, 2, { cut: LOW }),
     L('bethanien', -238, -2, 90 * DEG, 6, 10, 2, { cut: {} }),
     // Front to the north, towards the Kottbusser Tor.
-    L('nkz', -276, 76, Math.PI, 20, 7, 3),
-    L('goerlitzer', -160, 84, Math.atan2(GU[0], GU[1]), 12, 6, 2),
+    L('nkz', -276, 76, Math.PI, 20, 7, 3, { cut: LOW }),
+    L('goerlitzer', -160, 84, Math.atan2(GU[0], GU[1]), 12, 6, 2, { cut: LOW }),
     // U1 stations on the viaduct (walk under). Playtest 2026-11-20: hero and enemies vanished under them
     // (the Spreehexe fight is at Schlesisches Tor), so the halls cut away above 2 m while the hero is under
     // or behind them (roof about 14 m: 14.5 m of hidden ground north at the 44° camera).
-    L('u1station', -246, 60, (Math.atan2(54, 4) * 1), 18, 4, 0, { walkUnder: true, name: 'Kottbusser Tor', cut: U1_CUT }),
-    L('u1station', -150, 54, Math.atan2(50, -8), 18, 4, 0, { walkUnder: true, name: 'Görlitzer Bahnhof', cut: U1_CUT }),
-    L('u1station', -70, 38, Math.atan2(36, -14), 18, 4, 0, { walkUnder: true, name: 'Schlesisches Tor', cut: U1_CUT }),
+    L('u1station', -246, 60, alongRail(54, -2), 18, 4, 0, { walkUnder: true, name: 'Kottbusser Tor', cut: U1_CUT }),
+    L('u1station', -150, 54, alongRail(50, -8), 18, 4, 0, { walkUnder: true, name: 'Görlitzer Bahnhof', cut: U1_CUT }),
+    L('u1station', -70, 38, alongRail(36, -10), 18, 4, 0, { walkUnder: true, name: 'Schlesisches Tor', cut: U1_CUT }),
     // Späti rest stops, one per zone beside the route (front to the street).
     { ...L('spati', -6, -66, 0, 5.5, 4, 2), name: 'Späti an der Mauer' },
     { ...L('spati', -176, 36, 180 * DEG, 5.5, 4, 2), name: 'Späti in der Oranienstraße' },
@@ -304,6 +308,7 @@ export function xhainMap(scale = 1): MapDef {
     landmarks,
     encounters,
     zones,
+    cutStreets: true,
     rail: null,
     hills: [{ name: 'Görli-Hügel', x: GOERLI_AT(35)[0] * s, z: GOERLI_AT(35)[1] * s, r: 5, slope: 9 * s, h: 2.2 }],
     terraces,

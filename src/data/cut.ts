@@ -1,7 +1,7 @@
 // V1 B cutaway (docs/tasks/v1-visibility.md): flagged buildings and landmarks are cut off hard above a
 // height while the hero stands in one of their trigger zones. This file only plans (zones and parts);
 // the render side clips the merged geometry (`src/render/batch.ts`, `src/render/cutaway.ts`).
-import { inPoly, type Lot, type MapDef, type Pt } from './map';
+import { inPoly, type Lot, type MapDef, type Pt, type Viaduct } from './map';
 
 /** Single source for the camera pitch (degrees); `src/render/camera.ts` reads it. */
 export const VIEW = { pitch: 44 } as const;
@@ -16,10 +16,13 @@ export const CUT = { floor: 4.3, yard: 1.2, reach: 20, pad: 2, leave: 0.75, minH
 export const STOREY = { ground: 4.3, floor: 3.5, parapet: 0.7, house: 3.4, houseFloor: 2.9 } as const;
 /** Landmark part ids start here (lot parts are lot indices). */
 export const LANDMARK_PART = 1_000_000;
+/** Pieces of the viaducts (`railPieces`) start here. */
+export const RAIL_PART = 2_000_000;
 
-export interface CutZone { name: string; poly: Pt[]; h: number; parts: number[] }
-/** `index` into `lots` or `m.landmarks`; `h` = lowest cut height of its zones (above the object's base). */
-export interface CutPart { id: number; kind: 'lot' | 'landmark'; index: number; h: number }
+/** `room`: hall inside the zone where the walls stay up. */
+export interface CutZone { name: string; poly: Pt[]; h: number; parts: number[]; room?: Pt[] }
+/** `index` into `lots`, `m.landmarks` or `railPieces(m)`; `h` = lowest cut height of its zones (above the object's base). */
+export interface CutPart { id: number; kind: 'lot' | 'landmark' | 'rail'; index: number; h: number }
 export interface CutPlan { zones: CutZone[]; parts: CutPart[] }
 
 /** A rotated rectangle in the lot frame (a along (cos rot, -sin rot), b along (sin rot, cos rot)). */
@@ -105,9 +108,12 @@ export function cutPlan(m: MapDef, lots: readonly Lot[], opts: { off?: boolean; 
   // Landmarks: footprint widened by `pad`, swept north (away from the camera) by `reach`.
   m.landmarks.forEach((l, i) => {
     if (!l.cut) return;
-    const foot = rectPoly({ x: l.x, z: l.z, rot: l.rot, hw: l.hx + CUT.pad, hd: l.hz + CUT.pad });
+    // A U1 station opens together with the deck pieces beside it.
+    const foot = rectPoly({ x: l.x, z: l.z, rot: l.rot, hw: l.hx + (l.kind === 'u1station' ? RAIL.hochbahn.side : CUT.pad), hd: l.hz + CUT.pad });
     const reach = l.cut.reach ?? CUT.reach;
     const zone: CutZone = { name: l.name ?? l.kind, poly: hull([...foot, ...foot.map(([x, z]): Pt => [x, z - reach])]), h: l.cut.h ?? CUT.floor, parts: [] };
+    const room = l.cut.room;
+    if (room) zone.room = 'r' in room ? Array.from({ length: 16 }, (_, k): Pt => [l.x + room.r * Math.cos((k * Math.PI) / 8), l.z + room.r * Math.sin((k * Math.PI) / 8)]) : rectPoly({ x: l.x, z: l.z, rot: l.rot, hw: room.hx, hd: room.hz });
     flag(zone, LANDMARK_PART + i, 'landmark', i);
     zones.push(zone);
   });
@@ -140,8 +146,39 @@ export function cutPlan(m: MapDef, lots: readonly Lot[], opts: { off?: boolean; 
     for (const n of near) if ((hidden.get(n.i) ?? 0) >= CUT.minHidden) flag(zone, n.i, 'lot', n.i);
     zones.push(zone);
   });
+  if (m.cutStreets) railPieces(m).forEach((p, i) => {
+    const len = Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1]);
+    const foot = rectPoly({ x: (p.a[0] + p.b[0]) / 2, z: (p.a[1] + p.b[1]) / 2, rot: Math.atan2(p.b[0] - p.a[0], p.b[1] - p.a[1]), hw: p.width / 2 + 0.5, hd: len / 2 + RAIL[p.kind].side });
+    const reach = (p.h + 1.3) / Math.tan(VIEW.pitch * DEG), zone: CutZone = { name: `rail ${i}`, poly: hull([...foot, ...foot.map(([x, z]): Pt => [x, z - reach])]), h: RAIL[p.kind].h, parts: [] };
+    flag(zone, RAIL_PART + i, 'rail', i);
+    zones.push(zone);
+  });
   if (m.cutStreets) streetFronts(m, lots, buildings, (zone, i) => { flag(zone, i, 'lot', i); zones.push(zone); });
   return { zones, parts: [...parts.values()] };
+}
+
+/**
+ * Viaducts: cut height, longest piece, and how far along the line a piece opens before the hero stands behind it. One
+ * walks and fights under the U1 deck, so it opens across the whole screen, above the pillars (they stay up).
+ */
+const RAIL = { stadtbahn: { h: 2, side: 8 }, hochbahn: { h: 4.2, side: 14 }, piece: 24 } as const;
+
+export interface RailPiece { a: Pt; b: Pt; width: number; h: number; kind: Viaduct['kind'] }
+
+/** The viaducts in pieces of about 24 m; between two runs of the brick S-Bahn lie its decks over the streets. */
+export function railPieces(m: MapDef): RailPiece[] {
+  const out: RailPiece[] = [];
+  let last: Pt | undefined;
+  for (const v of m.viaducts ?? []) {
+    const brick = v.kind === 'stadtbahn', pts = brick && last ? [last, ...v.pts] : v.pts;
+    if (brick) last = v.pts.at(-1);
+    for (let i = 1; i < pts.length; i++) {
+      const [ax, az] = pts[i - 1]!, [bx, bz] = pts[i]!, n = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az) / RAIL.piece));
+      const at = (t: number): Pt => [ax + (bx - ax) * t, az + (bz - az) * t];
+      for (let k = 0; k < n; k++) out.push({ a: at(k / n), b: at((k + 1) / n), width: v.width, h: v.h, kind: v.kind });
+    }
+  }
+  return out;
 }
 
 /** A street-front body must rise this far above its cut (a shop parapet alone is not worth a cut). */
@@ -215,6 +252,7 @@ function edgeDist(poly: readonly Pt[], x: number, z: number): number {
 
 /** Inside the zone: on. Once on, it stays on until the hero is more than `leave` outside (no flicker). */
 export function cutActive(zone: CutZone, x: number, z: number, was: boolean): boolean {
+  if (zone.room && inPoly(zone.room, x, z)) return was && edgeDist(zone.room, x, z) <= CUT.leave;
   if (inPoly(zone.poly, x, z)) return true;
   return was && edgeDist(zone.poly, x, z) <= CUT.leave;
 }

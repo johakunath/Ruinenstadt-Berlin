@@ -216,15 +216,22 @@ export function paintStallTarp(o: PaintOptions): Surface {
     ctx.fillStyle = 'rgba(20,14,10,0.5)'; ctx.fillRect(0, y + B - 8, W, 3);
     ctx.fillStyle = '#b8b0a0'; for (let x = 20; x < W; x += 60) { ctx.beginPath(); ctx.arc(x, y + B - 14, 3, 0, Math.PI * 2); ctx.fill(); }
     ctx.restore();
-    // Tears in the right half: jagged holes with frayed dark edges.
+    // Rips in the right half: long slits along the weave that gape in the middle, with loose threads across.
     ctx.save(); ctx.beginPath(); ctx.rect(W / 2, y + 4, W / 2, B - 8); ctx.clip();
-    for (let k = 0; k < 3; k++) {
-      const cx = W / 2 + rng.range(30, W / 2 - 30);
-      const cy = y + rng.range(25, B - 25);
-      const pts: Array<[number, number]> = [];
-      for (let a = 0; a < 12; a++) { const r = rng.range(8, 30) * (a % 2 ? 0.5 : 1); const ang = (a / 12) * Math.PI * 2; pts.push([cx + Math.cos(ang) * r * 1.6, cy + Math.sin(ang) * r]); }
-      ctx.strokeStyle = 'rgba(25,18,12,0.8)'; ctx.lineWidth = 5; ctx.beginPath(); pts.forEach(([px, py], j) => (j ? ctx.lineTo(px, py) : ctx.moveTo(px, py))); ctx.closePath(); ctx.stroke();
+    for (let k = 0; k < 4; k++) {
+      const cx = W / 2 + 40 + k * 56 + rng.range(-14, 14), cy = y + rng.range(28, B - 32), len = rng.range(16, 44), gape = rng.range(3.5, 9), turn = rng.range(-0.35, 0.35) + (k % 2 ? 1.35 : 0);
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(turn);
+      const rim = (side: number): Array<[number, number]> => Array.from({ length: 13 }, (_, n) => {
+        const u = n / 12, open = Math.sin(Math.PI * u) ** 0.8;
+        return [(u - 0.5) * 2 * len, side * open * gape * rng.range(0.55, 1.15)];
+      });
+      const pts = [...rim(-1), ...rim(1).reverse()];
+      ctx.beginPath(); pts.forEach(([px, py], n) => (n ? ctx.lineTo(px, py) : ctx.moveTo(px, py))); ctx.closePath();
+      ctx.strokeStyle = 'rgba(25,18,12,0.35)'; ctx.lineWidth = 7; ctx.stroke();
+      ctx.strokeStyle = shade(base, 0.35); ctx.lineWidth = 2; ctx.stroke();
       ctx.globalCompositeOperation = 'destination-out'; ctx.fill(); ctx.globalCompositeOperation = 'source-over';
+      for (let n = 0; n < 3; n++) { const px = rng.range(-0.6, 0.6) * len; ctx.strokeStyle = shade(base, 0.2); ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(px, -gape); ctx.lineTo(px + rng.range(-4, 4), gape); ctx.stroke(); }
+      ctx.restore();
     }
     ctx.restore();
   });

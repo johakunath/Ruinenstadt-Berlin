@@ -18,7 +18,7 @@ import type { Prop } from '../data/courtyard';
 import { KNEIPE, KNEIPE_STOOLS, kneipeParts } from '../data/kneipe';
 import { RING } from '../data/wedding';
 import { Rng } from '../sim/math';
-import { buildArches, buildStadtbahn } from './alex-world';
+import { buildArches, buildStadtbahn, type RailCut } from './alex-world';
 import { cached, scaffold, tarp, buildFence, type Ctx, type RGB } from './charlottenburg-world';
 import { sub } from './landmarks';
 import { buildWeddingSight } from './wedding-sights';
@@ -486,11 +486,11 @@ function dressFront(b: ChunkBuilder, m: Matrix4, w: number, carpet: boolean): vo
  * M18 hook from `buildMapWorld` (only on Wedding): the Ringbahn, fences and walls, station signs, the front dressing
  * of the street lots (awnings, carpets, nets), the Lange Tafel's cloths and samovars, billboards at building sites.
  */
-export function buildWeddingWorld(m: MapDef, lots: readonly Lot[], props: readonly Prop[], chunkOf: (x: number, z: number) => ChunkBuilder, ground: (x: number, z: number) => number): void {
+export function buildWeddingWorld(m: MapDef, lots: readonly Lot[], props: readonly Prop[], chunkOf: (x: number, z: number) => ChunkBuilder, ground: (x: number, z: number) => number, cutOf?: (l: Landmark) => { id: number; h: number } | undefined, railCut?: RailCut): void {
   // Step 3: light for the sights (`wedding-lights.ts`).
-  lightWeddingLandmarks(m, chunkOf, ground);
+  lightWeddingLandmarks(m, chunkOf, ground, cutOf);
   const runs = (m.viaducts ?? []).filter((v) => v.kind === 'stadtbahn');
-  for (const v of runs) buildStadtbahn(chunkOf, v, true);
+  for (const v of runs) buildStadtbahn(chunkOf, v, true, railCut);
   // Openings between the runs: brick decks over the streets, the girder span where the Panke passes.
   const river = m.rivers[0]!;
   const spans: Array<[Pt, Pt]> = [];
@@ -499,13 +499,14 @@ export function buildWeddingWorld(m: MapDef, lots: readonly Lot[], props: readon
     if (lineDist(river.pts, (a[0] + c[0]) / 2, (a[1] + c[1]) / 2) < river.width) buildGirder(chunkOf, a, c);
     else spans.push([a, c]);
   }
-  buildArches(chunkOf, m, spans, [[0.42, 0.4, 0.38], [0.42, 0.4, 0.38]]);
+  buildArches(chunkOf, m, spans, [[0.42, 0.4, 0.38], [0.42, 0.4, 0.38]], railCut);
   // Station signs on the camera-side brick beside the two street openings (no station building).
   spans.forEach(([a, c], i) => {
     const ux = c[0] - a[0], uz = c[1] - a[1], l = Math.hypot(ux, uz), nx = -uz / l, nz = ux / l, ry = Math.atan2(nx, nz);
     for (const s of [-1, 1]) {
       const p = s < 0 ? a : c, x = p[0] - (s * ux / l) * 4 + nx * (RING.width / 2 + 0.06), z = p[1] - (s * uz / l) * 4 + nz * (RING.width / 2 + 0.06);
-      sign(chunkOf(x, z), new Matrix4().makeRotationY(ry).setPosition(x, 4.3, z), 5, 1.1, i === 0 ? SIGN.sWedding : SIGN.gesundbrunnen);
+      const b = chunkOf(x, z), cut = railCut?.(x, z), hang = (): void => sign(b, new Matrix4().makeRotationY(ry).setPosition(x, 4.3, z), 5, 1.1, i === 0 ? SIGN.sWedding : SIGN.gesundbrunnen);
+      if (cut) b.cut(cut.id, cut.h, hang); else hang();
     }
   });
   for (const w of m.walls ?? []) {

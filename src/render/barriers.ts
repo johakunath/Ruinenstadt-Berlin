@@ -49,7 +49,7 @@ export class BarrierView {
 
   constructor(bars: readonly BarrierDef[]) {
     const n = Math.max(1, bars.length);
-    this.stripMat = new MeshBasicMaterial({ color: PINK, map: stripTexture(), transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, fog: false, toneMapped: false });
+    this.stripMat = new MeshBasicMaterial({ color: PINK, map: stripTexture(), transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, forceSinglePass: true, fog: false, toneMapped: false });
     this.tubeMat = new MeshBasicMaterial({ color: this.tubeColor, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, fog: false, toneMapped: false });
     this.strip = new InstancedMesh(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), this.stripMat, n);
     this.tubes = new InstancedMesh(new CylinderGeometry(TUBE_R, TUBE_R, 1, 8, 1, true).rotateZ(Math.PI / 2), this.tubeMat, n * TUBES.length);

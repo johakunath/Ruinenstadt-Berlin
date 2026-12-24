@@ -91,7 +91,7 @@ function silhouetteTexture(): Texture {
 }
 
 const flat = (geo: RingGeometry, color: number, opacity: number): Mesh => {
-  const mesh = new Mesh(geo, new MeshBasicMaterial({ color, transparent: true, opacity, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, fog: false }));
+  const mesh = new Mesh(geo, new MeshBasicMaterial({ color, transparent: true, opacity, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, forceSinglePass: true, fog: false }));
   mesh.rotation.x = -Math.PI / 2;
   mesh.layers.set(FX_LAYER);
   mesh.renderOrder = 2;

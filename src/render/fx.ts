@@ -2,9 +2,10 @@ import { AbilityView, type Emitters } from './abilities';
 import { ThreatView } from './threats';
 import { allWeaponAttacks } from '../data/combat';
 import type { ElementId, WeaponKindId } from '../data/items';
+import { DangerMarks } from './danger-marks';
 import { GroundMarks } from './ground-marks';
 import { StatusMarks } from './status-fx';
-// Effects: particles (fire, embers, sparks, dust), weapon smear, enemy telegraphs, impact
+// Effects: particles (fire, embers, sparks, dust), weapon smear, impact
 // flashes, blob shadows, drifting mist. All of it lives on the FX layer.
 import { groundY } from './ground';
 import {
@@ -12,7 +13,6 @@ import {
   MeshBasicMaterial, NormalBlending, PlaneGeometry, Points, ShaderMaterial, Sprite, SpriteMaterial, Vector3, type Blending,
 } from 'three';
 import type { AttackDef } from '../data/combat';
-import { ENEMIES, type EnemyKind } from '../data/enemies';
 import { lerp, lerpAngle, Rng } from '../sim/math';
 import { DT, type Enemy, type Player, type Sim, type SimEvent } from '../sim/types';
 import { paintGlow } from './paint';
@@ -316,59 +316,6 @@ class Smear {
   }
 }
 
-// ---------------------------------------------------------------- telegraphs
-
-/** Ground arcs that show an enemy strike while it winds up: the readable part of the attack. */
-class Telegraphs {
-  readonly group = new Group();
-  private readonly pool: Array<{ rim: Mesh; fill: Mesh }> = [];
-  private readonly geos = new Map<EnemyKind, BufferGeometry>();
-
-  constructor(size = 14) {
-    for (const d of Object.values(ENEMIES)) this.geos.set(d.kind, sectorGeometry(0.25, d.reach, -d.halfAngle, d.halfAngle, 18));
-    for (let i = 0; i < size; i++) {
-      const mk = (): Mesh => {
-        const m = new Mesh(this.geos.get('walker'), new MeshBasicMaterial({ color: 0xff4a1e, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, side: DoubleSide }));
-        m.layers.set(FX_LAYER);
-        m.visible = false;
-        m.renderOrder = 2;
-        this.group.add(m);
-        return m;
-      };
-      this.pool.push({ rim: mk(), fill: mk() });
-    }
-  }
-
-  update(sim: Sim, alpha: number): void {
-    let used = 0;
-    for (const e of sim.enemies) {
-      if (e.state !== 'windup' && e.state !== 'strike') continue;
-      const slot = this.pool[used];
-      if (!slot) break;
-      used++;
-      const k = e.state === 'strike' ? 1 : Math.min(1, e.stateT / e.def.windup);
-      const x = lerp(e.px, e.x, alpha);
-      const z = lerp(e.pz, e.z, alpha);
-      for (const m of [slot.rim, slot.fill]) {
-        m.geometry = this.geos.get(e.kind) as BufferGeometry;
-        m.position.set(x, groundY(x, z) + 0.05, z);
-        m.rotation.y = e.facing;
-        m.visible = true;
-      }
-      // The fill grows to the full arc; at the strike the whole arc flashes.
-      slot.fill.scale.setScalar(Math.max(0.05, k));
-      const strike = e.state === 'strike';
-      (slot.rim.material as MeshBasicMaterial).opacity = strike ? 0.5 : 0.1 + 0.12 * k;
-      (slot.fill.material as MeshBasicMaterial).opacity = strike ? 0.8 : 0.1 + 0.22 * k;
-      (slot.fill.material as MeshBasicMaterial).color.setHex(strike ? 0xffd6a0 : 0xff4a1e);
-    }
-    for (let i = used; i < this.pool.length; i++) {
-      (this.pool[i] as { rim: Mesh; fill: Mesh }).rim.visible = false;
-      (this.pool[i] as { rim: Mesh; fill: Mesh }).fill.visible = false;
-    }
-  }
-}
-
 // ---------------------------------------------------------------- facade
 
 export interface FxOptions {
@@ -390,7 +337,6 @@ export class Fx {
   private readonly glow: Particles;
   private readonly dust: Particles;
   private readonly smear = new Smear();
-  private readonly telegraphs = new Telegraphs();
   private readonly flashes: Array<{ sprite: Sprite; t: number; size: number }> = [];
   private readonly blobs: InstancedMesh | null;
   private readonly mist: Array<{ sprite: Sprite; vx: number; phase: number }> = [];
@@ -404,6 +350,8 @@ export class Fx {
   private readonly threats: ThreatView;
   private readonly status: StatusMarks;
   private readonly marks = new GroundMarks();
+  /** What lies on the ground in a fight, of both sides: one draw call. */
+  readonly danger = new DangerMarks();
   /** Whose turn it is among the near fires; runs on over the frames, so every one of them burns. */
   private fireTurn = 0;
 
@@ -416,14 +364,14 @@ export class Fx {
     this.abilities = new AbilityView({
       glow: (x, y, z, vx, vy, vz, life, size, r, g, b, gravity = 0, grow = 0.3) => this.glow.spawn({ x, y, z, vx, vy, vz, life, size, grow, r, g, b, gravity, drag: 1.5 }),
       dust: (x, y, z, vx, vy, vz, life, size, r, g, b) => this.dust.spawn({ x, y, z, vx, vy, vz, life, size, grow: 2, r, g, b, gravity: -0.3, drag: 3 }),
-    });
+    }, this.danger);
     const emit: Emitters = {
       glow: (x, y, z, vx, vy, vz, life, size, r, g, b, gravity = 0, grow = 0.3) => this.glow.spawn({ x, y, z, vx, vy, vz, life, size, grow, r, g, b, gravity, drag: 1.5 }),
       dust: (x, y, z, vx, vy, vz, life, size, r, g, b) => this.dust.spawn({ x, y, z, vx, vy, vz, life, size, grow: 2, r, g, b, gravity: -0.3, drag: 3 }),
     };
-    this.threats = new ThreatView(emit);
+    this.threats = new ThreatView(emit, this.danger);
     this.status = new StatusMarks(opts.statusGlow);
-    this.group.add(this.marks.mesh, this.status.mesh, this.glow.points, this.dust.points, this.smear.mesh, this.telegraphs.group, this.abilities.group, this.threats.group);
+    this.group.add(this.marks.mesh, this.danger.mesh, this.danger.through, this.status.mesh, this.glow.points, this.dust.points, this.smear.mesh, this.abilities.group, this.threats.group);
     const flashTex = paintGlow('rgba(255,245,220,1)', 'rgba(255,170,90,0)');
     for (let i = 0; i < 8; i++) {
       const sprite = new Sprite(new SpriteMaterial({ map: flashTex, blending: AdditiveBlending, depthWrite: false, depthTest: false, transparent: true, opacity: 0 }));
@@ -548,9 +496,11 @@ export class Fx {
   update(sim: Sim, alpha: number, dt: number, frozen: boolean, pixelScale: number, heroY = 0, tipY = NaN): void {
     const hx = lerp(sim.player.px, sim.player.x, alpha);
     const hz = lerp(sim.player.pz, sim.player.z, alpha);
+    this.time += dt;
+    this.danger.begin(this.time);
     this.abilities.update(sim, alpha, dt, hx, heroY, hz);
     this.threats.update(sim, alpha, dt);
-    this.time += dt;
+    this.danger.end();
     this.status.update(sim, alpha, dt, this.time);
     this.marks.update(dt);
     // Fire and embers keep burning through hitstop: only the fight freezes.
@@ -598,7 +548,6 @@ export class Fx {
     this.glow.update(dt, this.time, pixelScale);
     this.dust.update(dt, this.time, pixelScale);
     this.smear.update(sim.player, alpha, dt, frozen, sim.stats.kind, sim.abilities.frenzy > 0, tipY);
-    this.telegraphs.update(sim, alpha);
     for (const f of this.flashes) {
       if (!f.sprite.visible) continue;
       f.t += dt / 0.12;

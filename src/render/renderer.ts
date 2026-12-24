@@ -1,5 +1,6 @@
 // Ties the scene together: world, characters, effects, camera, post-processing.
 // The sim knows nothing about this file; it reads sim state and events and draws them.
+import type { LidStyle } from './cut-rooms';
 import { setWind } from './wind';
 import { Drift } from './drift';
 import { ALEX_WEATHER, CHARLOTTENBURG_WEATHER, KOEPENICK_WEATHER, MITTE_WEATHER, Weather, WEDDING_WEATHER, XHAIN_WEATHER } from './weather';
@@ -9,7 +10,7 @@ import { heroLight } from '../data/item-light';
 import { GEAR_FX_SPRITES, fxLook } from '../data/gear-fx';
 import { GearFx, type GearFxStats } from './gear-fx';
 import {
-  ACESFilmicToneMapping, BackSide, BufferAttribute, Color, FogExp2, Mesh, MeshBasicMaterial, PCFShadowMap, PMREMGenerator, PointLight, Scene,
+  ACESFilmicToneMapping, BackSide, Box3, BufferAttribute, Color, FogExp2, Mesh, MeshBasicMaterial, PCFShadowMap, PMREMGenerator, PointLight, Scene,
   SphereGeometry, Vector3,
   WebGLRenderer, type Object3D, type Texture,
 } from 'three';
@@ -22,7 +23,8 @@ import { HeroView, loadCharacters, type CharacterAssets } from './characters';
 import { HeroLamp } from './hero-lamp';
 import { weaponModel } from './weapons';
 import { EnemyView, ownKind } from './enemies';
-import { ENEMY_LAYER } from './layers';
+import { ENEMY_LAYER, FX_LAYER, OCCLUDER_LAYER } from './layers';
+import { type Giant, giantBox, isGiant } from './hero-outline';
 import { threatShake } from './threats';
 import { BOSS } from '../data/enemies';
 import { HitDebug, PerfStats } from './debug';
@@ -53,6 +55,7 @@ import { campStates } from '../sim/camp';
 import { CampStationsView } from './camp-stations';
 import { BarrierView } from './barriers';
 import { Critters } from './critters';
+import { skyTint } from './map/wear';
 
 /** 2D #43: a hit taking this share of max life or more is heavy (stronger flinch and shake). */
 const HEAVY_HIT = 0.15;
@@ -68,6 +71,8 @@ export interface RendererOptions {
   boxShadows?: boolean;
   /** `?cut=off` / `?cut=<meters>`: V1 B cutaway off, or the Hinterhof cut height. */
   cut?: 'off' | number;
+  /** `?lid=`: what a cut building shows. */
+  lid?: LidStyle;
   /** `?lamp=real|fake`: head lamp as a spot light or as the haze and ground pool only (default: fake on Leistung). */
   lamp?: 'real' | 'fake';
   /** M11d: show each landmark once with a camera swing. */
@@ -184,6 +189,8 @@ export class GameRenderer {
   private readonly views = new Map<number, EnemyView>();
   /** V1: living enemies nearest the hero, for their contour behind buildings (half height in m). */
   private outlined: Array<{ root: Object3D; size: number; d: number }> = [];
+  /** K16: living bosses big enough to hide the hero. */
+  private giants: Giant[] = [];
   /** Spare views per body rig. */
   private readonly pool = new Map<string, EnemyView[]>();
   private readonly debug: HitDebug | null;
@@ -268,7 +275,7 @@ export class GameRenderer {
         o.radius = v.size * 1.3;
       }
       return n;
-    }, (out) => this.content.lootSpheres(out), this.sky.air && world.pool ? { air: this.sky.air, source: { sun: world.moon, lights: world.pool }, shafts: (zs ?? [this.sky]).some((s) => (s.air?.shafts ?? 0) > 0) } : undefined, !!world.wear);
+    }, (out) => this.content.lootSpheres(out), this.sky.air && world.pool ? { air: this.sky.air, source: { sun: world.moon, lights: world.pool }, shafts: (zs ?? [this.sky]).some((s) => (s.air?.shafts ?? 0) > 0) } : undefined, !!world.wear, () => this.giants);
     this.resize();
   }
 
@@ -283,7 +290,7 @@ export class GameRenderer {
     const materials = new Materials(opts.look, opts.profile);
     // The pickup models load beside the characters; they are in before the compile below.
     void loadPickups();
-    const world = opts.map ? buildMapWorld(materials, opts.map.def, opts.map.lots, opts.map.props, opts.map.breakables, { boxShadows: opts.boxShadows || opts.profile.boxShadows, cut: opts.cut, sky: opts.sky }) : buildWorld(materials);
+    const world = opts.map ? buildMapWorld(materials, opts.map.def, opts.map.lots, opts.map.props, opts.map.breakables, { boxShadows: opts.boxShadows || opts.profile.boxShadows, cut: opts.cut, lid: opts.lid, sky: opts.sky }) : buildWorld(materials);
     const assets = await loadCharacters(materials, opts.map?.def.id === 'alex' || (opts.mechs ?? false), opts.humans ?? true, opts.females ?? true, opts.bosses);
     const game = new GameRenderer(renderer, world, assets, materials, opts);
     // Every clothing piece visible for one compile, so equipping never compiles a shader mid-game;
@@ -319,6 +326,7 @@ export class GameRenderer {
       this.world.moon.intensity = s.sun.intensity;
     }
     this.world.setLamps?.(s.lamps);
+    if (this.world.wear) skyTint(s, this.world.wear.uSkyTint.value);
     this.post.grade({ ...this.opts.look, ...s.look }, s.air);
   }
 
@@ -565,6 +573,7 @@ export class GameRenderer {
     const seen = new Set<number>();
     const profile = this.opts.profile;
     const live: Array<{ root: Object3D; size: number; d: number }> = [];
+    this.giants = [];
     for (const e of sim.enemies) {
       seen.add(e.id);
       let view = this.views.get(e.id);
@@ -575,7 +584,12 @@ export class GameRenderer {
         view = this.pool.get(own ?? e.def.body)?.pop() ?? new EnemyView(this.assets, this.materials, e.def.body, profile.enemyShadows, { gdr: this.opts.map?.def.id === 'alex', clockRig: this.world.clockRig, own });
         if (!view.root.parent) this.scene.add(view.root);
         view.assign(e, sim.level.flavor === 'neon', sim.level.flavor === 'revue' || sim.level.flavor === 'fest' ? sim.level.flavor : null);
-        view.root.traverse((o) => { if ((o as Mesh).isMesh) o.layers.enable(ENEMY_LAYER); });
+        const giant = isGiant(e.def.body);
+        view.root.traverse((o) => {
+          if (!(o as Mesh).isMesh) return;
+          o.layers.enable(ENEMY_LAYER);
+          if (giant && !o.layers.isEnabled(FX_LAYER)) o.layers.enable(OCCLUDER_LAYER);
+        });
         this.views.set(e.id, view);
       }
       let skip = 0;
@@ -585,7 +599,8 @@ export class GameRenderer {
       }
       view.update(e, alpha, dt, frozen, skip, e.mirrorOf !== undefined ? sim.enemies.find((q) => q.id === e.mirrorOf) : undefined);
       if (e.state !== 'dead') {
-        const b = e.def.body;
+        const b = e.def.body, at = view.root.position;
+        if (isGiant(b)) this.giants.push({ root: view.root, box: giantBox(b, at.x, at.y, at.z, new Box3()) });
         live.push({ root: view.root, size: b === 'rex' ? 2.4 : b === 'raptor' ? 1.1 * e.def.scale : b === 'crow' ? 0.6 : b === 'rat' ? 0.35 : b === 'drone' ? (e.def.boss ? 1 : 0.4) : e.def.scale, d: Math.hypot(e.x - p.x, e.z - p.z) });
       }
     }
@@ -626,6 +641,7 @@ export class GameRenderer {
     const pl = sim.level.plinths, pc = sim.content.plinths;
     if (this.world.riddles) this.world.riddles.update({ t: pc?.t ?? [], need: pl?.need ?? 2, open: !!pc?.open, x: px, z: pz }, dt);
     if (this.campView && this.campLayout) this.campView.update(campStates(sim), this.time, campPlaceAt(this.campLayout, px, pz)?.id ?? null, px, pz);
+    this.fx.danger.behind(this.giants);
     this.fx.update(sim, alpha, dt, frozen, this.cam.pixelScale(this.height), py + leap, this.hero.thrustTipY());
     this.weather.update(dt, px, pz, this.time);
     if (this.world.wear) {

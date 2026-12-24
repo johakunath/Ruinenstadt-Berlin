@@ -92,8 +92,8 @@ export function weddingLightPlan(l: Landmark): PlanItem[] {
 }
 
 /** Dresses every Wedding sight with light (`buildWeddingWorld`). */
-export function lightWeddingLandmarks(m: MapDef, chunkOf: (x: number, z: number) => ChunkBuilder, ground: (x: number, z: number) => number): void {
-  lightLandmarks(m, chunkOf, ground, weddingLightPlan);
+export function lightWeddingLandmarks(m: MapDef, chunkOf: (x: number, z: number) => ChunkBuilder, ground: (x: number, z: number) => number, cutOf?: (l: Landmark) => { id: number; h: number } | undefined): void {
+  lightLandmarks(m, chunkOf, ground, weddingLightPlan, cutOf);
 }
 
 /** Every light of the Wedding sights in world space (tests). */

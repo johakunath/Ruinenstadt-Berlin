@@ -3,7 +3,7 @@
 //   ?map=hof (gate 1 courtyard), tunnel (S3), xhain (M15), alex (M15 Alexanderplatz), mitte (M15 Mitte), charlottenburg (M16), wedding (M18), turm (M17 Fernsehturm finale), lager (walkable camp, M20)   ?mapscale=1.3 (stretch Köpenick)   ?at=4 (start at encounter 4)
 //   ?map=tunnel&line=1 (a tunnel line, S3 default)
 //   ?shadows=boxes (A/B test: map chunks cast no shadow, only caster boxes, instanced props and characters)
-//   ?cut=off (no V1 B cutaway)   ?cut=4.3 (yard cut height in meters, look test)
+//   ?cut=off (no V1 B cutaway)   ?cut=4.3 (yard cut height in meters, look test)   ?lid=rooms|flat|black (what a cut building shows)
 //   ?gear=turm,spaeti,kiez (debug: wear these legendaries and sets; never saved)
 import { PROFILES, type ProfileId } from './render/profile';
 import type { MapId } from './ui/maps';
@@ -41,6 +41,8 @@ export interface Options {
   boxShadows: boolean;
   /** ?cut=off disables the V1 B cutaway; ?cut=<meters> overrides the Hinterhof cut height. */
   cut?: 'off' | number;
+  /** ?lid=rooms|flat|black: what a cut building shows (look test, `src/render/cut-rooms.ts`). */
+  lid?: 'rooms' | 'flat' | 'black';
   /** ?lamp=real|fake: the head lamp as a spot light or as haze and ground pool only (WP4 step 5b A/B). */
   lamp?: 'real' | 'fake';
   /** Köpenick (default), the gate 1 courtyard, a tunnel, Xhain, Alexanderplatz, Mitte, Charlottenburg (M16), Wedding (M18) or the walkable camp (M20). */
@@ -186,6 +188,7 @@ export function readOptions(): Options {
     cam: parseCam(q.get('cam')),
     boxShadows: q.get('shadows') === 'boxes',
     cut: parseCut(q.get('cut')),
+    lid: (['rooms', 'flat', 'black'] as const).find((k) => k === q.get('lid')),
     lamp: q.get('lamp') === 'real' ? 'real' : q.get('lamp') === 'fake' ? 'fake' : undefined,
     map: MAPS.find((m) => m === q.get('map')) ?? 'koepenick',
     line: Math.max(0, Math.min(5, Number(q.get('line') ?? 0) || 0)),

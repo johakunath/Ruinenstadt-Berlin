@@ -12,10 +12,10 @@
 // Colours: the palette plus the two the district may add (task E6): BULB (marquee bulbs, pearl white) and
 // PINK (stage pink, berry on the board). The plan is pure data (`landmarkLightPlan`, tested); this file only
 // draws, the landmark builders stay untouched. Cost: see the handover.
-import { Matrix4, PlaneGeometry, Vector3, CylinderGeometry, SphereGeometry, type Material } from 'three';
+import { Matrix4, PlaneGeometry, Vector3, CylinderGeometry, SphereGeometry } from 'three';
 import type { Landmark, MapDef } from '../data/map';
-import { CUT } from '../data/cut';
-import type { ChunkBuilder } from './map-world';
+import { type ChunkBuilder, glowTint } from './map-world';
+import type { RGB } from './batch';
 import type { LightShape } from './world';
 
 /** Marquee bulbs: pearl white (board: silver, pearl). */
@@ -339,12 +339,6 @@ export function landmarkLightPlan(m: MapDef, planOf: LightPlan = plan): Array<{ 
   return out;
 }
 
-/** The glow material of `color` in this chunk (the one its lamp decals use), made through `light` if missing. */
-function glowMat(b: ChunkBuilder, color: number): Material {
-  if (!b.glowMaterial(color)) b.light(new Vector3(0, -50, 0), color, 0, 0, 0, 0);
-  return b.glowMaterial(color)!;
-}
-
 const CROSSED = [[0, 0], [0, HALF], [-HALF, 0]] as const, FLAT = [[-HALF, 0]] as const;
 const lanternGlass = new CylinderGeometry(0.15, 0.11, 0.4, 6);
 const lanternCap = new CylinderGeometry(0.02, 0.2, 0.18, 6);
@@ -352,34 +346,32 @@ const lanternPost = new CylinderGeometry(0.05, 0.08, 1, 6);
 const bulb = new SphereGeometry(0.07, 5, 3);
 
 /** Dresses every Charlottenburg sight with light (`buildCharlottenburgWorld`); other maps never call it. */
-export function lightCharlottenburgLandmarks(m: MapDef, chunkOf: (x: number, z: number) => ChunkBuilder, ground: (x: number, z: number) => number): void {
-  lightLandmarks(m, chunkOf, ground, plan);
+export function lightCharlottenburgLandmarks(m: MapDef, chunkOf: (x: number, z: number) => ChunkBuilder, ground: (x: number, z: number) => number, cutOf?: (l: Landmark) => { id: number; h: number } | undefined): void {
+  lightLandmarks(m, chunkOf, ground, plan, cutOf);
 }
 
 /** Draws a light plan over the map's sights (Charlottenburg, M18 Wedding: `wedding-lights.ts`). */
-export function lightLandmarks(m: MapDef, chunkOf: (x: number, z: number) => ChunkBuilder, ground: (x: number, z: number) => number, planOf: LightPlan): void {
+export function lightLandmarks(m: MapDef, chunkOf: (x: number, z: number) => ChunkBuilder, ground: (x: number, z: number) => number, planOf: LightPlan, cutOf?: (l: Landmark) => { id: number; h: number } | undefined): void {
   for (const l of m.landmarks) {
     const items = planOf(l);
     if (!items.length) continue;
     const b = chunkOf(l.x, l.z), frame = new Matrix4().makeRotationY(l.rot).setPosition(l.x, 0, l.z);
     const pt = (x: number, y: number, z: number): Vector3 => new Vector3(x, y, z).applyMatrix4(frame);
-    // Cut landmarks (V1 B, the Marmorhaus): nothing above the cut height, it would float while the top is off.
-    const top = l.cut ? (l.cut.h ?? CUT.floor) : Infinity;
-    b.on(landmarkBase(l, ground), () => {
+    // Cut landmarks (V1 B): washes, glows and lanterns above the cut go with the top of the building.
+    const base = landmarkBase(l, ground), cut = cutOf?.(l);
+    const build = (): void => b.on(base, () => {
       for (const it of items) {
         if (it.t === 'light') {
           const sh = it.shape ? { ...it.shape, yaw: l.rot + (it.shape.yaw ?? 0) } : { yaw: l.rot };
           b.light(pt(it.x, it.y, it.z), it.color, it.i, it.d, it.flicker ?? 0.04, it.pool, sh);
         } else if (it.t === 'wash') {
-          const h = Math.min(it.h, top - it.y);
-          if (h <= 0.2) continue;
-          wash(b, glowMat(b, it.color), pt, it, h);
+          wash(b, glowTint(it.color), pt, it, it.h);
         } else if (it.t === 'spill') {
-          spill(b, glowMat(b, it.color), pt, it);
+          spill(b, glowTint(it.color), pt, it);
         } else if (it.t === 'glow') {
-          const mat = glowMat(b, it.color), c = pt(it.x, it.y, it.z);
+          const tint = glowTint(it.color), c = pt(it.x, it.y, it.z);
           for (let k = 0; k < Math.round(it.k * GAIN); k++) for (const [rx, ry] of it.flat ? FLAT : CROSSED) {
-            b.glows.of(mat).add(new PlaneGeometry(it.r * 2, it.r * 2), new Matrix4().makeRotationY(l.rot + ry).multiply(new Matrix4().makeRotationX(rx)).setPosition(c));
+            b.glowCards.add(new PlaneGeometry(it.r * 2, it.r * 2), new Matrix4().makeRotationY(l.rot + ry).multiply(new Matrix4().makeRotationX(rx)).setPosition(c), tint);
           }
         } else {
           const at = (x: number, y: number, z: number): Matrix4 => new Matrix4().makeRotationY(l.rot).setPosition(pt(x, y, z));
@@ -390,6 +382,7 @@ export function lightLandmarks(m: MapDef, chunkOf: (x: number, z: number) => Chu
         }
       }
     });
+    if (cut) b.cut(cut.id, base + cut.h, build); else build();
   }
 }
 
@@ -405,7 +398,7 @@ function stack(k0: number): { n: number; f: number } {
 }
 
 /** A vertical wash card (see `PlanWash`), its gradient window chosen in the round glow texture. */
-function wash(b: ChunkBuilder, mat: Material, pt: (x: number, y: number, z: number) => Vector3, w: PlanWash, h: number): void {
+function wash(b: ChunkBuilder, tint: RGB, pt: (x: number, y: number, z: number) => Vector3, w: PlanWash, h: number): void {
   const { n, f } = stack(w.k);
   // Tangent to the right seen from the front, so the quad winds counter-clockwise toward the viewer.
   const tx = Math.cos(w.ry), tz = -Math.sin(w.ry);
@@ -417,16 +410,16 @@ function wash(b: ChunkBuilder, mat: Material, pt: (x: number, y: number, z: numb
   const cut = h / w.h;
   const uv: [number, number, number, number] = w.dir === 'up' ? [0, 0.5 + off, 1, 0.5 + off + (0.5 - off) * cut]
     : w.dir === 'down' ? [0, 0.5 - off - (0.5 - off) * cut, 1, 0.5 - off] : [0, 0, 1, 1];
-  for (let i = 0; i < n; i++) b.glows.of(mat).quad(corners, uv);
+  for (let i = 0; i < n; i++) b.glowCards.quad(corners, uv, [tint]);
 }
 
 /** A flat spill on the ground in front of a facade (see `PlanSpill`), bright along the facade. */
-function spill(b: ChunkBuilder, mat: Material, pt: (x: number, y: number, z: number) => Vector3, s: PlanSpill): void {
+function spill(b: ChunkBuilder, tint: RGB, pt: (x: number, y: number, z: number) => Vector3, s: PlanSpill): void {
   const { n, f } = stack(s.k);
   const nx = Math.sin(s.ry), nz = Math.cos(s.ry), tx = Math.cos(s.ry), tz = -Math.sin(s.ry), y = s.y + 0.045;
   const at = (a: number, o: number): Vector3 => pt(s.x + tx * a + nx * o, y, s.z + tz * a + nz * o);
   // Wound counter-clockwise seen from above (normal up).
   const corners: [Vector3, Vector3, Vector3, Vector3] = [at(s.w / 2, 0), at(-s.w / 2, 0), at(-s.w / 2, s.d), at(s.w / 2, s.d)];
   const off = (1 - f) * 0.5;
-  for (let i = 0; i < n; i++) b.glows.of(mat).quad(corners, [0, 0.5 + off, 1, 1]);
+  for (let i = 0; i < n; i++) b.glowCards.quad(corners, [0, 0.5 + off, 1, 1], [tint]);
 }

@@ -3,6 +3,8 @@
 // hero's screen rectangle in front of her. Then only the masks with such boxes render their depth,
 // both depth renders and the contour are scissored to her rectangle, and the contour is blended onto
 // the read buffer (no full-screen copy).
+// Giants (K16): Rex, Koloss, Weltzeituhr and the big Uhrwerkläufer hide the hero too. Their bodies join the
+// occluder depth only on frames in which one stands before the hero (or a find); other enemies behind them get no contour.
 // Finds (2026-11-19): one more depth render of the few LOOT_LAYER meshes (hidden blessing shards, the cache),
 // scissored like the others and only on frames the pass already runs; same small cost on both profiles.
 import {
@@ -16,7 +18,7 @@ import { ENEMY_LAYER, HERO_LAYER, LOOT_LAYER, OCCLUDER_LAYER } from './layers';
 const OutlineShader = {
   uniforms: {
     tHero: { value: null }, tEnemy: { value: null }, tLoot: { value: null }, tOccluder: { value: null },
-    stepUv: { value: new Vector2() }, near: { value: 1 }, far: { value: 120 },
+    fill: { value: 0 }, stepUv: { value: new Vector2() }, near: { value: 1 }, far: { value: 120 },
     outlineColor: { value: new Color(0xf2cc83) }, enemyColor: { value: new Color(0xe5483a) }, lootColor: { value: new Color(0xffb84a) },
   },
   vertexShader: /* glsl */ `
@@ -26,7 +28,7 @@ const OutlineShader = {
   fragmentShader: /* glsl */ `
     uniform sampler2D tHero, tEnemy, tLoot, tOccluder;
     uniform vec2 stepUv;
-    uniform float near, far;
+    uniform float near, far, fill;
     uniform vec3 outlineColor, enemyColor, lootColor;
     varying vec2 vUv;
     float distanceToCamera(float d) { return near * far / (far - d * (far - near)); }
@@ -57,7 +59,9 @@ const OutlineShader = {
       float e = (ehi - elo) * ehidden;
       // A hidden find also fills faintly, so the small shard reads through the wall, not only its edge.
       float l = max((lhi - llo) * lhidden, lhidden * 0.35);
-      gl_FragColor = h > 0.0 ? vec4(outlineColor, h * 0.95) : e > 0.0 ? vec4(enemyColor, e * 0.9) : vec4(lootColor, l * 0.95);
+      // Behind a giant the figure is dark inside, so the gold line reads on a pale body too.
+      float dark = lo * hidden * fill;
+      gl_FragColor = dark > 0.0 ? vec4(0.05, 0.03, 0.03, dark) : h > 0.0 ? vec4(outlineColor, h * 0.95) : e > 0.0 ? vec4(enemyColor, e * 0.9) : vec4(lootColor, l * 0.95);
     }`,
 };
 
@@ -104,6 +108,18 @@ export const ENEMY_OUTLINES = 24;
 /** Hidden finds with a contour at once (hidden blessings, Funde and the cache near the hero). */
 export const LOOT_OUTLINES = 8;
 
+/** A body big enough to hide the hero: what to draw and its box in the world. */
+export interface Giant { root: Object3D; box: Box3 }
+/** Half width and height in m, a little generous (the depth test decides per pixel). */
+const GIANT: Partial<Record<string, readonly [number, number]>> = { rex: [3.2, 4.2], koloss: [2.8, 7], clock: [4.6, 9.5], mechBig: [2.4, 5] };
+export const isGiant = (body: string): boolean => GIANT[body] !== undefined;
+export function giantBox(body: string, x: number, y: number, z: number, out: Box3): Box3 {
+  const [w, h] = GIANT[body] ?? [1, 2];
+  out.min.set(x - w, y, z - w);
+  out.max.set(x + w, y + h, z + w);
+  return out;
+}
+
 export class HeroOutline extends Pass {
   private readonly heroDepth = depthTarget();
   private readonly enemyDepth = depthTarget();
@@ -121,6 +137,9 @@ export class HeroOutline extends Pass {
   /** This frame: draw the contour (an occluder overlaps the hero), and where (0..1 rectangle). */
   private active = false;
   private readonly area = new Vector4();
+  /** This frame: giants before the hero or a find, and the others. */
+  private covering: Giant[] = [];
+  private aside: Giant[] = [];
 
   /**
    * `heroBounds` writes a world sphere around the hero and her weapon; without it every frame is
@@ -132,6 +151,8 @@ export class HeroOutline extends Pass {
     private readonly enemyBounds?: (out: Sphere[]) => number,
     /** Fills spheres around hidden finds near the hero and returns how many. */
     private readonly lootBounds?: (out: Sphere[]) => number,
+    /** Living giants (`isGiant`). */
+    private readonly giants?: () => readonly Giant[],
   ) {
     super();
     this.needsSwap = false;
@@ -168,6 +189,8 @@ export class HeroOutline extends Pass {
       return this.masks.length ? this.masks : null;
     }
     const camPos = cam.setFromMatrixPosition(this.camera.matrixWorld);
+    const giants = this.giants?.() ?? [];
+    this.covering = [];
     // Screen rectangles to test: the hero, then the enemies.
     const spheres: Sphere[] = [this.heroBounds(bounds)];
     const n = this.enemyBounds ? this.enemyBounds(this.enemySpheres) : 0;
@@ -193,9 +216,18 @@ export class HeroOutline extends Pass {
           break;
         }
       }
+      // An enemy's own body is no cover for it, and enemies share one depth: giants count for the hero and finds only.
+      if (s === bounds || this.lootSpheres.includes(s)) for (const g of giants) {
+        if (g.box.distanceToPoint(camPos) > far) continue;
+        boxRect(g.box, this.camera, rect);
+        if (rect.x > r.z || rect.z < r.x || rect.y > r.w || rect.w < r.y) continue;
+        if (!this.covering.includes(g)) this.covering.push(g);
+        covered = true;
+      }
       if (covered) this.area.set(Math.min(this.area.x, r.x), Math.min(this.area.y, r.y), Math.max(this.area.z, r.z), Math.max(this.area.w, r.w));
     }
-    if (!hits.length) return null;
+    this.aside = giants.filter((g) => !this.covering.includes(g));
+    if (!hits.length && !this.covering.length) return null;
     const pad = 0.01;
     this.area.set(Math.max(0, this.area.x - pad), Math.max(0, this.area.y - pad), Math.min(1, this.area.z + pad), Math.min(1, this.area.w + pad));
     return hits;
@@ -209,6 +241,7 @@ export class HeroOutline extends Pass {
     if (!this.active) return;
     this.material.uniforms.near!.value = this.camera.near;
     this.material.uniforms.far!.value = this.camera.far;
+    this.material.uniforms.fill!.value = this.covering.length ? 0.6 : 0;
     const target = renderer.getRenderTarget();
     const clear = renderer.getClearColor(new Color()), alpha = renderer.getClearAlpha();
     const background = this.scene.background, override = this.scene.overrideMaterial;
@@ -227,14 +260,17 @@ export class HeroOutline extends Pass {
       passes.push([OCCLUDER_LAYER, this.occluderDepth]);
       for (const [layer, depth] of passes) {
         this.camera.layers.set(layer);
+        if (layer === OCCLUDER_LAYER) for (const g of this.aside) g.root.visible = false;
         renderer.setRenderTarget(depth);
         this.scissor(depth, renderer);
         renderer.clear();
-        renderer.render(this.scene, this.camera);
+        // Only a giant covers her: enemies need no contour, their cleared mask is enough.
+        if (layer !== ENEMY_LAYER || hits!.length) renderer.render(this.scene, this.camera);
         depth.scissorTest = false;
       }
     } finally {
       for (const m of skipped) m.visible = true;
+      for (const g of this.aside) g.root.visible = true;
       this.camera.layers.mask = layers;
       this.scene.overrideMaterial = override;
       this.scene.background = background;

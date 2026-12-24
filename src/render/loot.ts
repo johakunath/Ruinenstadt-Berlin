@@ -1,21 +1,20 @@
 // Ground loot visuals. M4 (variant B of the drop mockups): a soft ground glow and ring in the rarity colour, and a
-// light beam for rare and better. WP4 step 3 (P10, D4): one model per drop kind (`src/data/pickups.ts`) from
+// light beam for rare and better (both in `loot-marks.ts`). WP4 step 3 (P10, D4): one model per drop kind (`src/data/pickups.ts`) from
 // `assets/props/pickups.glb`, one InstancedMesh per kind (drawn only while one lies on the ground), all sharing one
 // vertex-colour material with one atlas texture. No shadows, no light sources (the light count must stay constant).
 // Gate G2 (Johannes, 2026-11-27: variant A): natural colours with a slight emissive in the rarity colour, on the ring
 // and beam. The old crystal only stands in for a model that is not loaded.
 // Draw calls: 1 per kind lying on the ground + glow + beam.
 import {
-  AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, Color, DataTexture, DoubleSide, Float32BufferAttribute, Group,
-  InstancedMesh, Matrix4, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Quaternion, SRGBColorSpace, SphereGeometry, Vector3,
-  type Mesh, type Texture,
+  BufferAttribute, BufferGeometry, Color, DataTexture, DoubleSide, Group, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion,
+  SRGBColorSpace, SphereGeometry, Vector3, type Mesh, type Texture,
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { PICKUP_MODELS, pickupModel, type PickupModelId } from '../data/pickups';
 import { dropColor } from '../sim/loot';
 import type { Sim } from '../sim/types';
 import { groundY } from './ground';
-import { FX_LAYER } from './world';
+import { beamMarks, landFlash, MARK, type Marks, markOf, ringMarks, rise, setMarkTime } from './loot-marks';
 
 const CAP = 160;
 const PICKUPS_URL = new URL('../../assets/props/pickups.glb', import.meta.url).href;
@@ -46,68 +45,6 @@ export function loadPickups(): Promise<PickupAssets> {
     return { geo: new Map(), map: null };
   });
   return load;
-}
-
-/** Soft disc with a thin ring near the edge. */
-function glowTexture(): CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const g = c.getContext('2d') as CanvasRenderingContext2D;
-  const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  grad.addColorStop(0, 'rgba(255,255,255,0.55)');
-  grad.addColorStop(0.55, 'rgba(255,255,255,0.14)');
-  grad.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 128, 128);
-  g.strokeStyle = 'rgba(255,255,255,0.9)';
-  g.lineWidth = 3;
-  g.beginPath();
-  g.arc(64, 64, 41, 0, Math.PI * 2);
-  g.stroke();
-  return new CanvasTexture(c);
-}
-
-/** Vertical fade for the beam: bright at the foot, gone at the top, soft at the sides. */
-function beamTexture(): CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 32;
-  c.height = 128;
-  const g = c.getContext('2d') as CanvasRenderingContext2D;
-  const v = g.createLinearGradient(0, 0, 0, 128);
-  v.addColorStop(0, 'rgba(255,255,255,0)');
-  v.addColorStop(1, 'rgba(255,255,255,0.85)');
-  g.fillStyle = v;
-  g.fillRect(0, 0, 32, 128);
-  g.globalCompositeOperation = 'destination-in';
-  const h = g.createLinearGradient(0, 0, 32, 0);
-  h.addColorStop(0, 'rgba(0,0,0,0)');
-  h.addColorStop(0.5, 'rgba(0,0,0,1)');
-  h.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = h;
-  g.fillRect(0, 0, 32, 128);
-  return new CanvasTexture(c);
-}
-
-/** Two crossed quads, 1 m tall, foot at y = 0. */
-function beamGeometry(): BufferGeometry {
-  const g = new BufferGeometry();
-  const w = 0.22;
-  const pos: number[] = [];
-  const uv: number[] = [];
-  const idx: number[] = [];
-  for (let q = 0; q < 2; q++) {
-    const a = q * (Math.PI / 2);
-    const dx = Math.cos(a) * w;
-    const dz = Math.sin(a) * w;
-    const b = pos.length / 3;
-    pos.push(-dx, 0, -dz, dx, 0, dz, dx, 1, dz, -dx, 1, -dz);
-    uv.push(0, 0, 1, 0, 1, 1, 0, 1);
-    idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
-  }
-  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
-  g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
-  g.setIndex(idx);
-  return g;
 }
 
 /**
@@ -149,8 +86,12 @@ export class LootView {
   private readonly has = new Set<PickupModelId>();
   private readonly material: MeshStandardMaterial;
   private readonly crystals: InstancedMesh;
+  private readonly rings: Marks;
+  private readonly shafts: Marks;
   private readonly glows: InstancedMesh;
   private readonly beams: InstancedMesh;
+  /** When each drop on the ground was first seen lying there (its ring and beam rise from then). */
+  private readonly landed = new Map<number, number>();
   private readonly m4 = new Matrix4();
   private readonly q = new Quaternion();
   private readonly pos = new Vector3();
@@ -172,19 +113,10 @@ export class LootView {
     this.crystals.frustumCulled = false;
     this.crystals.castShadow = false;
 
-    const flat = new PlaneGeometry(1, 1);
-    flat.rotateX(-Math.PI / 2);
-    const glowMat = new MeshBasicMaterial({ map: glowTexture(), transparent: true, blending: AdditiveBlending, depthWrite: false, opacity: 0.9 });
-    this.glows = new InstancedMesh(flat, glowMat, CAP);
-    this.glows.frustumCulled = false;
-    this.glows.layers.set(FX_LAYER);
-    this.glows.renderOrder = 3;
-
-    const beamMat = new MeshBasicMaterial({ map: beamTexture(), transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide });
-    this.beams = new InstancedMesh(beamGeometry(), beamMat, CAP);
-    this.beams.frustumCulled = false;
-    this.beams.layers.set(FX_LAYER);
-    this.beams.renderOrder = 3;
+    this.rings = ringMarks(CAP);
+    this.shafts = beamMarks(CAP);
+    this.glows = this.rings.mesh;
+    this.beams = this.shafts.mesh;
 
     for (const m of [this.crystals, this.glows, this.beams]) {
       m.count = 0;
@@ -231,6 +163,7 @@ export class LootView {
   /** `still`: no spin and no bob (the dev sheet). */
   update(sim: Sim, time: number, still = false): void {
     for (const id of PICKUP_MODELS) this.counts.set(id, 0);
+    setMarkTime(still ? 0 : time);
     let n = 0;
     let crystals = 0;
     let beams = 0;
@@ -270,21 +203,24 @@ export class LootView {
         mesh.setColorAt(k, this.color.copy(this.base).multiplyScalar(strength));
       }
 
-      // Ground glow and ring: bigger and brighter with rarity; only once it lies still.
-      const pulse = 1 + 0.08 * (still ? 0 : Math.sin(time * 4 + d.id));
-      const size = (0.9 + 0.35 * Math.max(0, rarity) + (set ? 0.35 : 0)) * pulse * (d.landed ? 1 : 0.6);
+      // Ring: bigger and brighter with rarity; it and the beam rise once the drop lies on the ground.
+      if (d.landed && !this.landed.has(d.id)) this.landed.set(d.id, time);
+      const age = still ? 9 : d.landed ? time - this.landed.get(d.id)! : 0, up = rise(age), flash = d.landed ? landFlash(age) : 0;
+      const mark = markOf(rarity, set), seed = (d.id * 2.399) % 6.283;
+      const size = (0.9 + 0.35 * Math.max(0, rarity) + (set ? 0.35 : 0)) * (d.landed ? 0.6 + 0.4 * up : 0.6);
       this.pos.set(d.x, y0 + 0.05, d.z);
       this.q.identity();
       this.scale.set(size * 1.4, 1, size * 1.4);
       this.glows.setMatrixAt(n, this.m4.compose(this.pos, this.q, this.scale));
       this.glows.setColorAt(n, this.color.copy(this.base).multiplyScalar(rarity >= 1 || set || c.kind !== 'item' ? 1 : 0.55));
+      this.rings.mark.setXYZW(n, mark, seed, mark === MARK.plain ? 0 : flash, 0);
 
       if ((rarity >= 2 || set) && d.landed) {
-        const h = rarity >= 3 ? 6 : 2.6;
         this.pos.set(d.x, y0, d.z);
-        this.scale.set(1, h, 1);
+        this.scale.setScalar(1);
         this.beams.setMatrixAt(beams, this.m4.compose(this.pos, this.q, this.scale));
         this.beams.setColorAt(beams, this.color.copy(this.base).multiplyScalar(rarity >= 3 ? 1.5 : 1));
+        this.shafts.mark.setXYZW(beams, mark, seed, flash, (rarity >= 3 ? 6 : 2.8) * up);
         beams++;
       }
       n++;
@@ -293,6 +229,11 @@ export class LootView {
     this.crystals.visible = this.crystals.count > 0;
     this.glows.count = n;
     this.beams.count = beams;
+    this.rings.mark.needsUpdate = this.shafts.mark.needsUpdate = true;
+    if (this.landed.size > n) {
+      const here = new Set(sim.drops.map((d) => d.id));
+      for (const id of this.landed.keys()) if (!here.has(id)) this.landed.delete(id);
+    }
     for (const m of [this.crystals, this.glows, this.beams]) {
       m.instanceMatrix.needsUpdate = true;
       if (m.instanceColor) m.instanceColor.needsUpdate = true;

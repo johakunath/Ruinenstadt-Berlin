@@ -236,6 +236,8 @@ export function weddingMap(scale = 1): MapDef {
     return { x: 0, z: 0, rot: 0 };
   };
 
+  /** V1 B cut for landmarks with walkable ground right behind them: at 2 m the wall hides about 2 m of it, at 4.3 m twice that. */
+  const LOW = { h: 2 };
   const L = (kind: Landmark['kind'], x: number, z: number, rot: number, hx: number, hz: number, clear = 2, extra: Partial<Landmark> = {}): Landmark => ({ kind, x: x * s, z: z * s, rot, hx, hz, clear, ...extra });
   const LW = (kind: Landmark['kind'], x: number, z: number, rot: number, hx: number, hz: number, clear: number, extra: Partial<Landmark> = {}): Landmark => ({ kind, x, z, rot, hx, hz, clear, ...extra });
   const spati = (name: string, at: { x: number; z: number; rot: number }): Landmark => {
@@ -243,19 +245,19 @@ export function weddingMap(scale = 1): MapDef {
     const c = Math.abs(Math.cos(at.rot)), sn = Math.abs(Math.sin(at.rot));
     return { kind: 'spati', x: at.x, z: at.z, rot: at.rot, hx: 5.5 * c + 4 * sn, hz: 5.5 * sn + 4 * c, clear: 2, name };
   };
-  const beamtentor = LW('beamtentor', BT.x, BT.z, 90 * DEG, BEAMTENTOR.half + BEAMTENTOR.tower.hx * 2, BEAMTENTOR.tower.hz, 0.5, { name: 'Beamtentor' });
-  const halle = LW('maschinenhalle', HALL.x, HALL.z, 0, HALLE.hx, HALLE.hz, 0.5, { name: 'Hochzeitspalast' });
+  const beamtentor = LW('beamtentor', BT.x, BT.z, 90 * DEG, BEAMTENTOR.half + BEAMTENTOR.tower.hx * 2, BEAMTENTOR.tower.hz, 0.5, { name: 'Beamtentor', cut: LOW });
+  const halle = LW('maschinenhalle', HALL.x, HALL.z, 0, HALLE.hx, HALLE.hz, 0.5, { name: 'Hochzeitspalast', cut: { ...LOW, room: { hx: HALLE.hx - 1, hz: HALLE.hz - 1 } } });
   const landmarks: Landmark[] = [
     // Zone 0. The start beside the U-Bahn entrance on the square's tip; the church as a backdrop on the square;
     // the invented Neubau with crane and banner west of the Müllerstraße; the pub closing the Nettelbeckplatz.
     L('ubahn', -3, -9, 145 * DEG, 1.8, 3, 1.5, { name: 'U Leopoldplatz' }),
-    L('nazareth', 2, -37.5, 0, 7, 9.5, 2, { name: 'Alte Nazarethkirche' }),
-    L('neubau', -44, 4, 0, 12, 8, 2, { name: 'Neubau im Gerüst' }),
+    L('nazareth', 2, -37.5, 0, 7, 9.5, 2, { name: 'Alte Nazarethkirche', cut: LOW }),
+    L('neubau', -44, 4, 0, 12, 8, 2, { name: 'Neubau im Gerüst', cut: LOW }),
     kneipe,
     // Zone 1. The Amtsgericht north-west of the Brunnenplatz, its front to the court.
-    L('amtsgericht', 140, -79, 0, 15, 7, 2, { name: 'Amtsgericht Wedding' }),
+    L('amtsgericht', 140, -79, 0, 15, 7, 2, { name: 'Amtsgericht Wedding', cut: LOW }),
     // Zone 2. The Flakturm on the hill's north flank (only its north face stands free), the Beamtentor.
-    L('flakturm', 207, -12, 0, 11, 5.5, 1, { name: 'Flakturm Humboldthain' }),
+    L('flakturm', 207, -12, 0, 11, 5.5, 1, { name: 'Flakturm Humboldthain', cut: LOW }),
     beamtentor,
     // Zone 3. The roofless Maschinenhalle with the Hochzeitspalast at its north wall.
     halle,
@@ -486,6 +488,7 @@ export function weddingMap(scale = 1): MapDef {
     landmarks,
     encounters,
     zones,
+    cutStreets: true,
     rail: null,
     hills: [{ name: 'Humboldthöhe', x: 208 * s, z: 8 * s, r: HOEHE.r, slope: HOEHE.slope * s, h: HOEHE.h } satisfies Hill],
     terraces: [],

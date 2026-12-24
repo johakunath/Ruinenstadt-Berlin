@@ -3,7 +3,7 @@
 // grouped in 32 m chunks so the camera frustum culls what is off screen (the view reaches about 40 m).
 // Lamps are light *spots*; a fixed pool of point lights follows the hero (constant light count, no
 // shader recompiles).
-import { BufferAttribute, BufferGeometry, DirectionalLight, Group, HemisphereLight, type Material, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, PointLight, type Texture, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, Color, DirectionalLight, Group, HemisphereLight, type Material, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, PointLight, type Texture, Vector3 } from 'three';
 import type { Prop } from '../data/courtyard';
 import { type FerryLane, ferryPos } from '../sim/ferry';
 import { buildLotGround } from './lot-ground';
@@ -12,16 +12,18 @@ import { buildTurmView, buildTurmWorld, makeTurmMats } from './turm-world';
 import { buildLandmark, landmarkCutCaps } from './landmarks';
 import { makeLandmarkFinishes } from './landmark-finishes';
 import { LandmarkWear, makeLandmarkWearMaterial, type WearOptions } from './landmark-wear';
-import { areaAt, edgeBackdrop, edgeRuns, heightAt, inPoly, type Landmark, lineDist, type Lot, type MapDef, type Pt } from '../data/map';
+import { areaAt, edgeBackdrop, edgeRuns, heightAt, inPoly, type Landmark, lineDist, type Lot, lotBoxesLocal, lotToWorld, type MapDef, type Pt } from '../data/map';
 import { Rng } from '../sim/math';
 import type { BreakableDef } from '../sim/breakables';
 import { type RestArea, restAt } from '../sim/rest';
 import { spatiRest } from '../data/spati';
-import { BatchSet } from './batch';
+import { type Batch, BatchSet } from './batch';
+import { layTrack } from './rail-track';
+import { cutRooms, type LidStyle, type RoomKind } from './cut-rooms';
 import { Cutaway } from './cutaway';
-import { type CutPart, cutPlan, lotBodies, rectPoly } from '../data/cut';
+import { type CutPart, cutPlan, lotBodies, railPieces, rectPoly } from '../data/cut';
 import { buildXhainWorld, XHAIN_KINDS } from './xhain-world';
-import { ALEX_KINDS, buildAlexLandmark, buildAlexPlatte, buildArches, buildStadtbahn, buildStrausberger, dressAlexEdge, dressAlexLots } from './alex-world';
+import { ALEX_KINDS, buildAlexLandmark, buildAlexPlatte, buildArches, buildStadtbahn, buildStrausberger, dressAlexEdge, dressAlexLots, type RailCut } from './alex-world';
 import { ALEX_TEXTURES, loadPosters, paintAlexAtlas, paintPosterFallback } from './alex-paint';
 import { ALEX_STONE_URL, type AlexStone, alexStoneBoxGeo, alexStoneGeo, paintAlexStoneAtlas } from './alex-stone';
 import { buildMinistryLot } from './mitte-zones';
@@ -32,7 +34,7 @@ import { buildSearchlights } from './searchlights';
 import { buildCharlottenburgLandmark, buildCharlottenburgWorld, CHARLOTTENBURG_KINDS, CHARLOTTENBURG_WEAR } from './charlottenburg-world';
 import { buildKneipe, buildWeddingLandmark, buildWeddingWorld, makeWeddingMats, WEDDING_KINDS } from './wedding-world';
 import { inKneipe } from '../data/kneipe';
-import { makeWearUniforms, setBanks, wear } from './map/wear';
+import { makeWearUniforms, setBanks, skyTint, wear } from './map/wear';
 import { NIGHT_SKY, type Sky, type Wet } from './sky';
 import { isOccluderProp } from './layers';
 import { buildTunnelExtras, buildTunnelView } from './tunnel-view';
@@ -42,6 +44,7 @@ import { buildGlbProps } from './glb-props';
 import { swapPaintedMap } from './surface-textures';
 import { canvas, toTexture } from './paint';
 import { Builder, buildProp, FX_LAYER, type LightShape, setPropEra, UNIT_BOX, type World } from './world';
+import { drapeGlow, type Ground } from './map/glow-ground';
 import { buildGround, CHUNK, surfaceAt } from './map/ground';
 import { emissive, makeMapMats, type MapMats } from './map/mats';
 import { buildBoats, buildBridges, buildQuays } from './map/water';
@@ -76,13 +79,34 @@ interface LightSpot {
 }
 
 /** A builder per chunk. Lamps become light spots plus a merged glow decal. */
+/**
+ * Materials whose parts lie flat on the ground or on a wall that casts itself, or glow: a shadow of their own is never
+ * seen, but each would cost one draw call per chunk in the shadow pass (K4).
+ */
+export function flatMaterials(m: MapMats): ReadonlySet<Material> {
+  return new Set<Material>([m.litter, m.windows, m.door, m.shop, m.coals, m.lampGlass, m.carGlass, m.dark, m.asphalt, m.path, m.marking]);
+}
+
+/** A glow material that takes its colour from the vertices (`glowTint`), so all colours of a chunk share a draw call. */
+function vertexGlow(map: Texture | null, opacity: number): Material {
+  const mat = Materials.glow(map, 0xffffff, opacity);
+  mat.vertexColors = true;
+  return mat;
+}
+
+/** A light colour as vertex colour (linear, as the shader wants it). */
+export function glowTint(color: number): RGB {
+  const c = new Color(color);
+  return [c.r, c.g, c.b];
+}
+
 export class ChunkBuilder extends Builder {
   readonly spots: LightSpot[] = [];
   readonly glows = new BatchSet();
-  private readonly glowMats = new Map<number, Material>();
-  /** The glow material of a light colour in this chunk, if one exists (M16: facade washes share its draw call). */
-  glowMaterial(color: number): Material | undefined { return this.glowMats.get(color); }
-  private readonly streakMats = new Map<number, Material>();
+  private glowMat?: Material;
+  private streakMat?: Material;
+  /** The batch of all round glows of this chunk, one draw call whatever their colours: give each card its `glowTint`. */
+  get glowCards(): Batch { return this.glows.of(this.glowMat ??= vertexGlow(this.glowTex, 0.22 * glowScale)); }
   private weathering?: LandmarkWear;
 
   constructor(readonly mm: MapMats) {
@@ -137,16 +161,27 @@ export class ChunkBuilder extends Builder {
 
   /**
    * V1 B cutaway: builds `fn` as part `part`, clipped at world height `y` in the solid, card and glow
-   * batches and the shadow casters; `caps` (convex ground polygons) become dark lids at `y`, shown only
-   * while the part is cut. Call inside `solid.captureOccluder`.
+   * batches and the shadow casters; `caps` (convex ground polygons) become open rooms below `y`
+   * (`cut-rooms.ts`), shown only while the part is cut. Call inside `solid.captureOccluder`.
    */
-  cut(part: number, y: number, fn: () => void, caps: readonly (readonly Pt[])[] = []): void {
+  cut(part: number, y: number, fn: () => void, caps: readonly (readonly Pt[])[] = [], rooms: RoomKind = 'home'): void {
     const boxes = this.shadowBoxes.length, lids = this.lids.length;
-    const lid = (): void => { for (const p of [...caps, ...this.lids.splice(lids)]) this.solid.of(this.mm.tar).add(cutCapGeo(p, y + 0.01), IDENTITY, CAP_TINT); };
+    const lid = (): void => {
+      for (const p of [...caps, ...this.lids.splice(lids)]) {
+        const sheets = cutRooms(p, y + 0.01, Math.round(p[0]![0] * 31 + p[0]![1] * 17) >>> 0, this.lidStyle, rooms);
+        if (sheets) for (const [mat, g] of sheets) this.solid.of(mat === 'stucco' && this.lidPlaster ? this.mm.plaster['cream']! : this.mm[mat]).add(g, IDENTITY);
+        else this.solid.of(this.mm.tar).add(cutCapGeo(p, y + 0.01), IDENTITY, CAP_TINT);
+      }
+    };
     this.cutAt = y;
     try { this.solid.cut(part, y, () => this.cards.cut(part, y, () => this.glows.cut(part, y, fn)), lid); } finally { this.cutAt = null; }
     for (let i = boxes; i < this.shadowBoxes.length; i++) this.shadowBoxes[i]!.cut = { part, y };
   }
+
+  /** `?lid=`: what a cut building shows (`cut-rooms.ts`). */
+  lidStyle: LidStyle = 'rooms';
+  /** Alexanderplatz: its stucco is a panel with a stripe, the rooms take plain plaster. */
+  lidPlaster = false;
 
   /** While a cut part is built: its world cut height; builders of open shells add their own lids (`lids`). */
   cutAt: number | null = null;
@@ -154,6 +189,15 @@ export class ChunkBuilder extends Builder {
   /** Ground height `on` currently builds on. */
   get base(): number {
     return this.lift;
+  }
+
+  /** The map's drawn ground, so glows follow a slope (K18). */
+  ground?: Ground;
+
+  private glowOnGround(batch: Batch, x: number, z: number, yaw: number, w: number, d: number, up: number, tint: RGB): void {
+    const hill = this.ground ? drapeGlow(this.ground, x, z, yaw, w, d, this.lift, up) : null;
+    if (hill) batch.add(hill, IDENTITY, tint);
+    else batch.add(new PlaneGeometry(w, d).rotateX(-Math.PI / 2), new Matrix4().makeRotationY(yaw).setPosition(x, up, z), tint);
   }
 
   override light(pos: Vector3, color: number, intensity: number, distance: number, flicker: number, pool = 4, shape: LightShape = {}): void {
@@ -167,28 +211,22 @@ export class ChunkBuilder extends Builder {
     lp.z += uz * reach * 0.5;
     // M15 Mitte: lanterns take one of the night's lamp colours (`Wet.lamp`, fixed per position).
     if (wet && color === 0xffb060) color = wet.lamp[Math.abs(Math.round(pos.x * 7.3 + pos.z * 13.1)) % wet.lamp.length]!;
+    const tint = glowTint(color);
     this.spots.push({ pos: lp, color, intensity, distance, flicker, phase: Math.random() * 6 });
     if (wet && wet.streak > 0) {
       // Wet street: the light's reflection runs from its foot toward the camera (south), as long as the
       // light is high (the mirror image sits about one height in front of the foot), broken by ripples.
       const len = Math.min(9, (1.5 + pos.y * 1.4) * wet.streak), w = Math.max(0.7, Math.min(2.2, pool * 0.3));
-      let sm = this.streakMats.get(color);
-      if (!sm) this.streakMats.set(color, (sm = Materials.glow(streakTex(), color, wet.streakAlpha * glowScale)));
-      const g = new PlaneGeometry(w, len);
-      g.rotateX(-Math.PI / 2);
-      this.glows.of(sm).add(g, new Matrix4().setPosition(pos.x, 0.04, pos.z + len * 0.45));
+      this.streakMat ??= vertexGlow(streakTex(), wet.streakAlpha * glowScale);
+      this.glowOnGround(this.glows.of(this.streakMat), pos.x, pos.z + len * 0.45, 0, w, len, 0.04, tint);
     }
-    let mat = this.glowMats.get(color);
-    if (!mat) this.glowMats.set(color, (mat = Materials.glow(this.glowTex, color, 0.22 * glowScale)));
-    const geo = new PlaneGeometry(pool * 2, pool * 2 * (shape.stretch ?? 1));
-    geo.rotateX(-Math.PI / 2);
-    this.glows.of(mat).add(geo, new Matrix4().makeRotationY(yaw).setPosition(pos.x + ux * reach, 0.035, pos.z + uz * reach));
+    this.glowOnGround(this.glowCards, pos.x + ux * reach, pos.z + uz * reach, yaw, pool * 2, pool * 2 * (shape.stretch ?? 1), 0.035, tint);
     if (shape.halo) {
       // Halo around the lamp head: three crossed cards with the same additive glow.
       const h = shape.halo;
       for (const [rx, ry] of [[0, 0], [0, Math.PI / 2], [-Math.PI / 2, 0]] as const) {
         const card = new PlaneGeometry(h * 2, h * 2);
-        this.glows.of(mat).add(card, new Matrix4().makeRotationY(ry).multiply(new Matrix4().makeRotationX(rx)).setPosition(pos.x, pos.y, pos.z));
+        this.glowCards.add(card, new Matrix4().makeRotationY(ry).multiply(new Matrix4().makeRotationX(rx)).setPosition(pos.x, pos.y, pos.z), tint);
       }
     }
   }
@@ -236,14 +274,16 @@ function cutCapGeo(poly: readonly Pt[], y: number): BufferGeometry {
   return g;
 }
 
-/** Cap polygons of a lot (main body and wing). Ruins are open shells: `buildRuin` lids its own wall tops. */
+/** Cap polygons of a lot (its footprint boxes and the wing). Ruins are open shells: `buildRuin` lids its own wall tops. */
 function lotCaps(l: Lot): Pt[][] {
-  return l.ruin ? [] : lotBodies(l).map(({ rect }) => rectPoly(rect));
+  if (l.ruin) return [];
+  const main = lotBoxesLocal(l).map((q) => { const [x, z] = lotToWorld(l, q.a, q.b); return rectPoly({ x, z, rot: l.rot + q.turn, hw: q.ha, hd: q.hb }); });
+  return [...main, ...lotBodies(l).slice(1).map(({ rect }) => rectPoly(rect))];
 }
 
 // ---------------------------------------------------------------- assembly
 
-export function buildMapWorld(materials: Materials, m: MapDef, lots: Lot[], props: Prop[], breakables: BreakableDef[] = [], opts: { boxShadows?: boolean; cut?: 'off' | number; sky?: Sky } = {}): World {
+export function buildMapWorld(materials: Materials, m: MapDef, lots: Lot[], props: Prop[], breakables: BreakableDef[] = [], opts: { boxShadows?: boolean; cut?: 'off' | number; lid?: LidStyle; sky?: Sky } = {}): World {
   const sky = opts.sky ?? NIGHT_SKY;
   glowScale = sky.lamps;
   setPropEra(m.id === 'charlottenburg' ? 1920 : null);
@@ -260,6 +300,7 @@ export function buildMapWorld(materials: Materials, m: MapDef, lots: Lot[], prop
   // Worn, wet ground and moving water. The tower decks and the camp keep their own dry floors.
   const worn = !m.decks && !m.camp ? makeWearUniforms(materials.profile, sky.puddles ?? 0.4, mats.cobbles.map) : undefined;
   if (worn) {
+    skyTint(sky, worn.uSkyTint.value);
     setBanks(worn, m);
     wear(mats.asphalt, 'tar', worn, materials.profile);
     wear(mats.cobbles, 'stone', worn, materials.profile);
@@ -308,13 +349,22 @@ export function buildMapWorld(materials: Materials, m: MapDef, lots: Lot[], prop
   const lotCut = new Map<number, CutPart>(), landmarkCut = new Map<Landmark, CutPart>();
   for (const p of plan.parts) {
     if (p.kind === 'lot') lotCut.set(p.index, p);
-    else landmarkCut.set(m.landmarks[p.index]!, p);
+    else if (p.kind === 'landmark') landmarkCut.set(m.landmarks[p.index]!, p);
   }
+  // The viaduct piece at a point of the line; under a station it opens together with the hall.
+  const pieces = railPieces(m), railCuts = plan.parts.filter((p) => p.kind === 'rail');
+  const railCut: RailCut = (x, z) => {
+    const station = m.landmarks.find((l) => l.walkUnder && l.cut && Math.hypot(l.x - x, l.z - z) < (l.kind === 'u1station' ? l.hx : l.hz));
+    if (station) return landmarkCut.get(station);
+    const dist = (p: CutPart): number => lineDist([pieces[p.index]!.a, pieces[p.index]!.b], x, z);
+    return railCuts.reduce<CutPart | undefined>((best, p) => (!best || dist(p) < dist(best) ? p : best), undefined);
+  };
   const group = new Group();
   group.name = m.id;
   const chunks = new Map<string, ChunkBuilder>();
   const chunkKey = (x: number, z: number): string => `${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}`;
   const railRuns = m.viaducts?.filter(v => v.kind === 'stadtbahn') ?? [];
+  const ground: Ground = { minX: m.bounds.minX, minZ: m.bounds.minZ, at: (x, z) => surfaceAt(m, x, z) };
   const chunkOf = (x: number, z: number): ChunkBuilder => {
     const k = chunkKey(x, z);
     let b = chunks.get(k);
@@ -323,6 +373,9 @@ export function buildMapWorld(materials: Materials, m: MapDef, lots: Lot[], prop
       const chosen = railMats && railRuns.some(v => lineDist(v.pts, cx, cz) <= CHUNK * Math.SQRT1_2 + v.width / 2)
         ? railMats : mats;
       chunks.set(k, (b = new ChunkBuilder(chosen)));
+      b.ground = ground;
+      if (opts.lid) b.lidStyle = opts.lid;
+      b.lidPlaster = m.id === 'alex';
     }
     return b;
   };
@@ -420,7 +473,7 @@ export function buildMapWorld(materials: Materials, m: MapDef, lots: Lot[], prop
         else buildLandmark(b, l);
       }, m.id === 'charlottenburg' ? CHARLOTTENBURG_WEAR : undefined);
     });
-    b.solid.captureOccluder(cut ? () => b.cut(cut.id, y0 + cut.h, build, landmarkCutCaps(l) ?? [rectPoly({ x: l.x, z: l.z, rot: l.rot, hw: l.hx, hd: l.hz })]) : build);
+    b.solid.captureOccluder(cut ? () => b.cut(cut.id, y0 + cut.h, build, landmarkCutCaps(l) ?? [rectPoly({ x: l.x, z: l.z, rot: l.rot, hw: l.hx, hd: l.hz })], l.kind === 'schloss' || l.kind === 'mueggelturm' ? 'plain' : 'hall') : build);
   }
   const rng = new Rng(m.seed);
   const instanced = new Set(breakables.map((d) => d.prop));
@@ -440,19 +493,19 @@ export function buildMapWorld(materials: Materials, m: MapDef, lots: Lot[], prop
   const breakableView = breakables.length > 0 ? buildBreakables(mats, m, props, breakables, group) : undefined;
   buildTerraces(m, chunkOf);
   // M15 Xhain: the Wall, the viaducts and the Xhain landmarks (`xhain-world.ts`).
-  buildXhainWorld(materials, m, lots, mats, chunkOf, (x, z) => surfaceAt(m, x, z), (l) => landmarkCut.get(l), (l) => lotCutAt.get(l));
+  buildXhainWorld(materials, m, lots, mats, chunkOf, (x, z) => surfaceAt(m, x, z), (l) => landmarkCut.get(l), (l) => lotCutAt.get(l), railCut);
   // M15 Alexanderplatz: the brick Stadtbahn with open arches (Xhain draws only its U1 Hochbahn).
   if (m.id === 'alex') {
-    for (const v of railRuns) buildStadtbahn(chunkOf, v);
-    buildArches(chunkOf, m);
+    for (const v of railRuns) buildStadtbahn(chunkOf, v, false, railCut);
+    buildArches(chunkOf, m, undefined, undefined, railCut);
     dressAlexLots(chunkOf, lots, (x, z) => surfaceAt(m, x, z), (l) => lotCutAt.get(l));
     dressAlexEdge(chunkOf, props, (x, z) => surfaceAt(m, x, z));
     buildStrausberger(chunkOf, m);
   }
   // M16 Charlottenburg: the brick Stadtbahn, the Bahnhof Zoo platform, hedges and fences (`charlottenburg-world.ts`).
-  if (m.id === 'charlottenburg') buildCharlottenburgWorld(m, chunkOf, (x, z) => surfaceAt(m, x, z));
+  if (m.id === 'charlottenburg') buildCharlottenburgWorld(m, chunkOf, (x, z) => surfaceAt(m, x, z), (l) => landmarkCut.get(l), railCut);
   // M18 Wedding: the plain brick Ringbahn, fences and brick walls, look A dressing (`wedding-world.ts`).
-  if (m.id === 'wedding') buildWeddingWorld(m, lots, props, chunkOf, (x, z) => surfaceAt(m, x, z));
+  if (m.id === 'wedding') buildWeddingWorld(m, lots, props, chunkOf, (x, z) => surfaceAt(m, x, z), (l) => landmarkCut.get(l), railCut);
   // M15 Mitte: neon street dressing (`mitte-world.ts`).
   if (mats.mitte) buildMitteWorld(m, lots, props, mats.mitte, mats, wet, chunkOf, (x, z) => surfaceAt(m, x, z), (l) => lotCutAt.get(l));
   if (m.tunnel) {
@@ -469,7 +522,16 @@ export function buildMapWorld(materials: Materials, m: MapDef, lots: Lot[], prop
     for (let x = r.minX - 40; x < r.maxX + 40; x += 40) {
       const cb = chunkOf(x + 20, r.z);
       cb.box(mats.stucco, new Matrix4().setPosition(x + 20, 0.9, r.z), 40, 1.8, 8, [0.45, 0.42, 0.4]);
-      for (const z of [-1.5, 1.5]) cb.box(mats.iron, new Matrix4().setPosition(x + 20, 1.9, r.z + z), 40, 0.15, 0.12);
+      // Four pieces per side and track, so each lands in its own chunk.
+      for (const z of [-1.85, 1.85]) for (let k = 0; k < 4; k++) {
+        const px = x + 5 + k * 10;
+        layTrack(chunkOf(px, r.z + z), new Matrix4().makeRotationY((Math.sign(z) * -Math.PI) / 2).setPosition(px, 1.8, r.z + z), 10, new Rng(Math.round(px * 7 + z * 13) >>> 0));
+      }
+      // Edge of the retaining wall: a brick coping towards the street, piers below it.
+      for (const s of [-1, 1]) {
+        cb.box(mats.brick, new Matrix4().setPosition(x + 20, 1.88, r.z + s * 3.85), 40, 0.22, 0.42, [0.8, 0.62, 0.55]);
+        for (let k = 0; k < 8; k++) cb.box(mats.brick, new Matrix4().setPosition(x + 2.5 + k * 5, 0.9, r.z + s * 4), 0.7, 1.8, 0.24, [0.7, 0.54, 0.48]);
+      }
     }
   }
   // M11d step 4: beyond the closed edge, building masses and tree rows (render only) on a ground skirt.
@@ -488,14 +550,14 @@ export function buildMapWorld(materials: Materials, m: MapDef, lots: Lot[], prop
   buildTrees(m, [...lots, ...backdrop.trees], mats, chunkKey, chunkOf, group);
 
   const spots: LightSpot[] = [];
-  const caster = new MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+  const caster = new MeshBasicMaterial({ colorWrite: false, depthWrite: false }), noShadow = flatMaterials(mats);
   const fires: Vector3[] = [];
   for (const b of chunks.values()) {
     const occluder = b.solid.occluderMesh();
     if (occluder) { group.add(occluder); cutaway.add(occluder); }
     for (const mesh of b.solid.meshes()) {
       // `?shadows=boxes` (A/B test): only caster boxes, instanced things and characters cast.
-      mesh.castShadow = !opts.boxShadows;
+      mesh.castShadow = !opts.boxShadows && !noShadow.has(mesh.material as Material);
       mesh.receiveShadow = true;
       group.add(mesh);
       cutaway.add(mesh);

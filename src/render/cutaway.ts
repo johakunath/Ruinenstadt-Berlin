@@ -12,6 +12,8 @@ export class Cutaway {
   private readonly boxes = new Map<number, Array<{ box: Box3; y: number; top: number }>>();
   private readonly objects = new Map<number, Object3D[]>();
   private readonly cut = new Set<number>();
+  /** Meshes with caps: drawn up to `capFrom` (or not at all) until one of their caps shows. */
+  private readonly capped: Array<{ mesh: Mesh; capFrom: number; parts: number[] }> = [];
   private readonly active: boolean[];
   /** Part → indices of the zones that flag it. */
   private readonly partZones = new Map<number, number[]>();
@@ -26,6 +28,11 @@ export class Cutaway {
     const index = mesh.geometry.index;
     const cuts = mesh.geometry.userData.cuts as CutRange[] | undefined;
     if (index && cuts) for (const range of cuts) this.push(this.ranges, range.part, { index, range });
+    const capFrom = mesh.geometry.userData.capFrom as number | undefined;
+    if (cuts && capFrom !== undefined) {
+      this.capped.push({ mesh, capFrom, parts: [...new Set(cuts.filter((c) => c.cap).map((c) => c.part))] });
+      mesh.visible = capFrom > 0;
+    }
     const boxes = mesh.userData.boxes as Box3[] | undefined;
     const boxCuts = mesh.userData.boxCuts as BoxCut[] | undefined;
     if (boxes && boxCuts) for (const c of boxCuts) this.push(this.boxes, c.part, { box: boxes[c.box]!, y: c.y, top: c.top });
@@ -57,6 +64,12 @@ export class Cutaway {
       else array.fill(range.shown[0]!, range.start, range.start + range.count);
       index.addUpdateRange(range.start, range.count);
       index.needsUpdate = true;
+    }
+    for (const c of this.capped) {
+      if (!c.parts.includes(part)) continue;
+      const show = c.parts.some((p) => this.cut.has(p));
+      c.mesh.geometry.setDrawRange(0, show ? Infinity : c.capFrom);
+      c.mesh.visible = show || c.capFrom > 0;
     }
     for (const b of this.boxes.get(part) ?? []) b.box.max.y = on ? Math.min(b.top, b.y) : b.top;
     for (const o of this.objects.get(part) ?? []) o.visible = !on;
