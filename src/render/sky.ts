@@ -1,6 +1,6 @@
 // Time of day per map (M15 Alexanderplatz step 3, `docs/tasks/m15-alexanderplatz.md`). Every map so far
 // is night (`NIGHT_SKY`, the values the renderer always had). Alexanderplatz is the one daylight district
-// (story: 1989, autumn afternoon); its variants are compared with `?sky=a` to `e` (A is the default he picked, D and E are the K8 proposals).
+// (story: 1989, autumn afternoon); its default is D (Johannes 2026-12-24); `?sky=a` to `c` show the variants of 2026-11-18.
 // The light count never changes: the sun is the moon's light, lamps stay pooled lights with lower strength.
 import { type Air, mixAir } from './air';
 import type { Look } from './looks';
@@ -115,11 +115,11 @@ export const CAMP_SKY: Sky = {
 };
 
 /**
- * Alexanderplatz afternoon, three looks (Johannes 2026-11-18: afternoon light, brighter than the other
+ * Alexanderplatz afternoon; D is the game's look, A to C are the first three (Johannes 2026-11-18: afternoon light, brighter than the other
  * districts, saturated yellow and blue). The sun stands in the south-west, behind the camera's left
  * shoulder, so fronts facing the camera are lit and shadows fall to the north-east.
  */
-export const ALEX_SKIES: Record<'a' | 'b' | 'c' | 'd' | 'e', Sky> = {
+export const ALEX_SKIES: Record<'a' | 'b' | 'c' | 'd', Sky> = {
   // A Goldene Stunde: low warm sun, long shadows, amber haze; lamps barely on.
   a: {
     id: 'alex-a', puddles: 0.3,
@@ -171,19 +171,6 @@ export const ALEX_SKIES: Record<'a' | 'b' | 'c' | 'd' | 'e', Sky> = {
     look: { exposure: 0.84, saturation: 1.34, split: 0.55, contrast: 1.18, bloom: 0.65, cool: [0.84, 0.97, 1.16], warm: [1.1, 1.0, 0.86] },
     air: { mist: { color: 0xc9b9a4, density: 0.003, height: 1.6, banks: 0.7 }, lamps: 0.0008, shafts: 0.002 },
   },
-  // E Nach dem Gewitter: dark blue storm sky, a last hard sun under the clouds, wet ground that mirrors both; lamps on.
-  e: {
-    id: 'alex-e', puddles: 0.85,
-    background: 0x33496b,
-    fog: 0x445c80,
-    fogDensity: 0.01,
-    env: { top: [0.16, 0.26, 0.48], horizon: [0.95, 0.66, 0.4], lamps: 0.8, intensity: 0.85 },
-    hemi: { sky: 0x5c82c4, ground: 0x34343f, intensity: 0.85 },
-    sun: { color: 0xffb56b, intensity: 3.3, from: [-24, 11, 10] },
-    lamps: 0.75,
-    look: { exposure: 0.9, saturation: 1.2, split: 0.6, contrast: 1.2, bloom: 0.8, cool: [0.82, 0.96, 1.18], warm: [1.14, 1.0, 0.8] },
-    air: { mist: { color: 0x7389a8, density: 0.006, height: 1.3, banks: 0.9 }, lamps: 0.0012, shafts: 0.0024 },
-  },
 };
 
 /**
@@ -228,12 +215,12 @@ export const CHARLOTTENBURG_SKIES: readonly Sky[] = [
     look: { exposure: 1.1, saturation: 1.26, split: 0.35, contrast: 1.06, bloom: 0.8 },
     air: { mist: { color: 0x54508c, density: 0.007, height: 1.2, banks: 0.9 }, lamps: 0.0011, shafts: 0.0008 },
   },
-  // Zone 2 Premierennacht: black sky, the bulbs and the searchlights carry the street.
+  // Zone 2 Premierennacht: the bulbs and the searchlights carry the street, deep blue-violet shadows keep enemies readable (K19 B, Johannes 2026-12-24).
   {
-    id: 'ch-premiere', background: 0x07070d, fog: 0x0d0b14, fogDensity: 0.018,
-    env: { top: [0.06, 0.06, 0.1], horizon: [0.14, 0.05, 0.11], lamps: 1.3, intensity: 0.6 },
-    hemi: { sky: 0x4c4c74, ground: 0x1b1418, intensity: 0.7 },
-    sun: { color: 0x9aa8d8, intensity: 1.4, from: NIGHT_SKY.sun.from },
+    id: 'ch-premiere', background: 0x0d0d1c, fog: 0x15142a, fogDensity: 0.016,
+    env: { top: [0.13, 0.14, 0.28], horizon: [0.2, 0.09, 0.2], lamps: 1.2, intensity: 0.75 },
+    hemi: { sky: 0x7276c0, ground: 0x2a2232, intensity: 1.15 },
+    sun: { color: 0xa8b8f0, intensity: 2.1, from: NIGHT_SKY.sun.from },
     lamps: 1.15,
     look: { exposure: 1.05, saturation: 1.3, split: 0.45, contrast: 1.1, bloom: 1.0 },
     air: { mist: { color: 0x3a2838, density: 0.005, height: 0.9, banks: 1 }, lamps: 0.0016, shafts: 0 },
@@ -259,27 +246,6 @@ export const CHARLOTTENBURG_SKIES: readonly Sky[] = [
     air: { mist: { color: 0xd8c0d0, density: 0.008, height: 1.4, banks: 0.9 }, lamps: 0.0005, shafts: 0.0012 },
   },
 ];
-
-/**
- * K19 proposals for the Premierennacht (`?sky=b|c`; Johannes picks): the same show street, but enemies stay readable away
- * from the bulbs. B lifts the shadows to a deep blue-violet; C is the red-violet glow of a city full of neon in low cloud.
- */
-const PREMIERE = CHARLOTTENBURG_SKIES[1]!;
-const PREMIERE_LIGHTS: Partial<Record<string, Sky>> = {
-  b: {
-    ...PREMIERE, background: 0x0d0d1c, fog: 0x15142a, fogDensity: 0.016,
-    env: { top: [0.13, 0.14, 0.28], horizon: [0.2, 0.09, 0.2], lamps: 1.2, intensity: 0.75 },
-    hemi: { sky: 0x7276c0, ground: 0x2a2232, intensity: 1.15 },
-    sun: { color: 0xa8b8f0, intensity: 2.1, from: NIGHT_SKY.sun.from },
-  },
-  c: {
-    ...PREMIERE, background: 0x1c0d1e, fog: 0x28122a, fogDensity: 0.017,
-    env: { top: [0.2, 0.09, 0.22], horizon: [0.42, 0.12, 0.24], lamps: 1.2, intensity: 0.8 },
-    hemi: { sky: 0xa868a8, ground: 0x3a2030, intensity: 1.15 },
-    sun: { color: 0xb4a4f0, intensity: 1.9, from: NIGHT_SKY.sun.from },
-    air: { mist: { color: 0x5c2c50, density: 0.007, height: 1.1, banks: 1 }, lamps: 0.0016, shafts: 0 },
-  },
-};
 
 /**
  * M18 Wedding, look A „Lampionnacht“ (Johannes 2026-11-21, `docs/maps/wedding.md` › Light): one dry night for the
@@ -341,8 +307,7 @@ export const TURM_SKIES: readonly Sky[] = [
 export function zoneSkies(mapId: string | undefined, variant: string | null): readonly Sky[] | null {
   if (mapId === 'turm') return TURM_SKIES;
   if (mapId !== 'charlottenburg' || variant === 'one') return null;
-  const premiere = variant ? PREMIERE_LIGHTS[variant] : undefined;
-  return premiere ? CHARLOTTENBURG_SKIES.map((q) => (q === PREMIERE ? premiere : q)) : CHARLOTTENBURG_SKIES;
+  return CHARLOTTENBURG_SKIES;
 }
 
 /** The zone whose sky holds at (x, z): the zone of the nearest fight circle (distance to its rim). */
@@ -384,7 +349,7 @@ export function mixSky(a: Sky, b: Sky, k: number): Sky {
   };
 }
 
-/** The sky of a map: Alexanderplatz by `?sky=` (default A until Johannes picks), Mitte's neon night, Charlottenburg's first zone (Premierennacht with `?sky=one`), every other map night. */
+/** The sky of a map: Alexanderplatz by `?sky=` (default D, Johannes 2026-12-24), Mitte's neon night, Charlottenburg's first zone (Premierennacht with `?sky=one`), every other map night. */
 export function skyFor(mapId: string | undefined, variant: string | null): Sky {
   if (mapId === 'mitte') return MITTE_SKY;
   if (mapId === 'wedding') return WEDDING_SKY;
@@ -395,5 +360,5 @@ export function skyFor(mapId: string | undefined, variant: string | null): Sky {
   if (mapId === 'tunnel') return TUNNEL_SKY;
   if (mapId === 'lager') return CAMP_SKY;
   if (mapId !== 'alex') return NIGHT_SKY;
-  return ALEX_SKIES[(variant && /^[b-e]$/.test(variant) ? variant as 'b' : 'a')];
+  return ALEX_SKIES[variant && /^[a-c]$/.test(variant) ? variant as 'a' : 'd'];
 }

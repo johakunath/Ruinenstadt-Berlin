@@ -33,5 +33,5 @@ Leistung: 125 calls, 269k triangles at the Xhain spot. Leaf coats on hedges are 
 
 ## Next
 
-1. Johannes chooses the look of the cut: rooms (built), `?lid=flat` or `?lid=black`.
+1. The look of the cut: Johannes kept the rooms (2026-12-24).
 2. fps on real hardware: row 79 in `docs/tasks/pt-hardware-checks.md`.

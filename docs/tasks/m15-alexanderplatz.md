@@ -12,7 +12,7 @@ Layout C "Großer Ring um den Turm" (Johannes, 2026-11-18). Concept, geography c
 | A4 | Zone bosses: larger versions of the district enemies |
 | A5 | New enemies (Uhrwerkläufer, Wurzler, Kernspeier, Brigadeghul); look for fitting free models first (research below) |
 | A6 | Look: Pioneer palette, saturated yellow and blue, hammer-and-sickle emblems on facades, banners, crests and enemies (`docs/style-bible.md` › GDR / Pioneer direction, `docs/style/alexanderplatz-pioneer.png`) |
-| A9 | Light: variant A Goldene Stunde (Johannes, 2026-11-18): low warm sun from the south-west, amber haze, lamps at a quarter |
+| A9 | Light: variant D Gold und Blau (Johannes, 2026-12-24, K8): the low sun of A with blue shadows; before that A Goldene Stunde (2026-11-18): low warm sun from the south-west, amber haze, lamps at a quarter |
 | A10 | Propaganda over the top (Johannes, 2026-11-18): neo-Soviet steampunk, a wannabe happy propaganda state with strong control. The Pioneer poster everywhere and huge, rows of it side by side, flags in many places, cameras on walls and poles |
 | A8 | Koloss stays on the Karl-Marx-Allee (zone 3 boss). Boss and enemy specs are written by Opus; a Fable pass only if Johannes does not like a boss |
 | A7 | Order: after Xhain. Xhain (PR #46) changes the map format (Stadtbahn viaducts, Blockrand rows, map selection, enemy roster); build on it once it is in `main`. Reuse its Altbau blocks, back yards and building parts where they fit (Nikolaiviertel, Spandauer Vorstadt edge) |
