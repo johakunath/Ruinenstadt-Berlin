@@ -33,7 +33,7 @@ function fxMesh<T extends Mesh | InstancedMesh | Sprite>(m: T, order = 4): T {
   m.frustumCulled = false;
   return m;
 }
-const add = (color: number, opacity = 1): MeshBasicMaterial => new MeshBasicMaterial({ color, transparent: true, opacity, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, fog: false });
+const add = (color: number, opacity = 1): MeshBasicMaterial => new MeshBasicMaterial({ color, transparent: true, opacity, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, forceSinglePass: true, fog: false });
 
 export class AbilityView {
   readonly group = new Group();

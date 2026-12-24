@@ -1,17 +1,19 @@
 // Danger on the ground: filling circles, hour sectors, rays, rush lines, the sweeping clock hand, burning and acid
-// ground. One instanced quad per mark, all in ONE draw call, drawn in the shader in metres, so a line is as wide on a
+// ground, the arc of a normal blow, roar rings, searchlight spots and the rings under bodies. One instanced quad per mark, all in ONE draw call, drawn in the shader in metres, so a line is as wide on a
 // small circle as on a big one. The shape shown is exactly the area that hits (`src/sim/threats.ts`).
 // Blending adds light and darkens the ground below, so a mark reads on bright paving as well as at night.
 import { AddEquation, Color, CustomBlending, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Matrix4, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, ShaderMaterial, Vector3, ZeroFactor } from 'three';
 import type { ZoneKind } from '../sim/threats';
 import { FX_LAYER } from './layers';
 
-const MAX = 110;
+const MAX = 160;
 /** Room round a shape for its glow, metres. */
 const PAD = 0.35;
-export const SHAPE = { circle: 0, sector: 1, rush: 2, ray: 3, pool: 4 } as const;
+export const SHAPE = { circle: 0, sector: 1, rush: 2, ray: 3, pool: 4, arc: 5, wave: 6, spot: 7, ring: 8 } as const;
 /** What fills a mark: a blow (teeth pointing in), fire, acid or roots, glass or light. */
 export const STYLE = { blow: 0, fire: 1, acid: 2, glass: 3 } as const;
+/** Rings under a body: open to be punished, a blow building up, protected, held, rooted. */
+export const RING = { open: 0, build: 1, guard: 2, held: 3, root: 4 } as const;
 const STYLE_OF: Record<ZoneKind, number> = {
   slam: STYLE.blow, tail: STYLE.blow, shove: STYLE.blow, land: STYLE.blow, slab: STYLE.blow, hour: STYLE.blow, faust: STYLE.blow, carpet: STYLE.blow,
   flame: STYLE.fire, bomb: STYLE.fire, tea: STYLE.fire, acid: STYLE.acid, root: STYLE.acid, shard: STYLE.glass, prism: STYLE.glass, applause: STYLE.glass,
@@ -65,7 +67,65 @@ const FRAG = /* glsl */ `
     else { edge = max(abs(p.x) - vSize.x, abs(p.y) - vSize.y); front = vSize.x * mix(0.25 + 0.5 * k, 1.0, live) - abs(p.x); run = p.y; }
     float inside = 1.0 - smoothstep(-px, px, edge);
     float light, dark, white = 0.0;
-    if (shape > 3.5) {
+    if (shape > 7.5) {
+      // A ring under a body: vSize is its radius and how far it is turned, k its strength.
+      float R = vSize.x, a = atan(p.x, p.y) + vSize.y, w = clamp(R * 0.05, 0.03, 0.07), d = abs(r - R);
+      float line = 1.0 - smoothstep(w, w + px, d), glow = exp(-d * 9.0) * 0.4;
+      if (style < 0.5) {
+        // Open to be punished: three arrows that point at the body between broken arcs.
+        float t = (fract(a * 0.4774648) - 0.5) / 0.4774648 * r, gap = smoothstep(0.24, 0.24 + px, abs(t)), in_ = R + 0.16 - r;
+        float arrow = step(0.0, in_) * step(in_, 0.34) * (1.0 - smoothstep(-px, px, abs(t) - (0.34 - in_) * 0.62));
+        light = line * gap + glow * 0.7 + arrow * 1.2;
+      } else if (style < 1.5) {
+        // Builds up: spokes run outward to the ring.
+        float spoke = smoothstep(0.35, 0.5, abs(fract(a * 1.9098593) - 0.5)) * smoothstep(R * 0.45, R, r) * step(r, R);
+        light = line + glow + spoke * 0.5;
+      } else if (style < 2.5) {
+        float d2 = abs(r - R * 0.82), beads = 1.0 - smoothstep(0.045, 0.045 + px, length(vec2((fract(a * 1.9098593) - 0.5) / 1.9098593 * r, r - R * 0.91)));
+        light = line + (1.0 - smoothstep(w * 0.5, w * 0.5 + px, d2)) * 0.8 + beads + glow;
+      } else if (style < 3.5) {
+        // Held: teeth that close in.
+        float t = abs(fract(a * 1.5915494) - 0.5) * 2.0, bite = step(r, R) * smoothstep(-0.08, 0.08, 1.0 - (R - r) / 0.22 - t);
+        light = line + glow + bite;
+      } else {
+        // Roots: strands that wind round the feet.
+        float s1 = abs(r - R * (0.86 + 0.13 * sin(a * 5.0))), s2 = abs(r - R * (0.86 - 0.13 * sin(a * 5.0 + 0.6)));
+        float thorn = smoothstep(0.42, 0.5, abs(fract(a * 1.5915494) - 0.5)) * smoothstep(0.2, 0.0, abs(r - R));
+        light = (1.0 - smoothstep(0.035, 0.035 + px, s1)) + (1.0 - smoothstep(0.025, 0.025 + px, s2)) * 0.7 + thorn * 0.8 + glow * 0.6;
+      }
+      dark = (0.3 * exp(-d * 5.0) + 0.3 * line) * k;
+      light *= k;
+    } else if (shape > 6.5) {
+      // Searchlight spot: a bright pool with a turning sight; it closes as the hero stands in it and turns red.
+      float R = vSize.x, a = atan(p.x, p.y) + time * mix(0.5, 3.0, k), d = abs(r - R * 0.96), sight = R * mix(0.7, 0.32, k);
+      float line = 1.0 - smoothstep(0.05, 0.05 + px, d), dash = smoothstep(0.1, 0.1 + px, abs(fract(a * 0.6366198) - 0.5) / 0.6366198 * r);
+      float tick = (1.0 - smoothstep(0.035, 0.035 + px, abs(fract(a * 0.6366198) - 0.5) / 0.6366198 * r)) * step(sight - 0.12, r) * step(r, sight + 0.22);
+      float body = 1.0 - smoothstep(R * 0.9, R, r);
+      light = (line * vSize.y + body * (0.2 + 0.14 * exp(-r * r / (R * R) * 3.0) + 0.22 * k + 0.3 * live) + (1.0 - smoothstep(0.03, 0.03 + px, abs(r - sight))) * dash * 0.7 + tick * 0.9 + exp(-d * 7.0) * 0.2);
+      dark = 0.22 * body + 0.25 * line;
+    } else if (shape > 5.5) {
+      // Roar ring: a sharp crest and ripples that trail behind it. A harmless one is only a broken line.
+      float d = r - vSize.x, a = atan(p.x, p.y), torn = noise(vec2(a * 9.0, vSize.x * 0.8)) - 0.5;
+      float crest = 1.0 - smoothstep(0.1, 0.1 + px, abs(d)), behind = step(d, 0.0) * exp(d * 1.7);
+      float ripple = smoothstep(0.55, 1.0, sin(d * 9.0 + torn * 3.0)) * behind;
+      light = live > 0.5 ? crest * 1.3 + ripple * 0.6 + behind * 0.22 + exp(-abs(d) * 6.0) * 0.4
+        : crest * smoothstep(0.2, 0.3, abs(fract(a * 6.3661977) - 0.5)) * 0.6 + behind * 0.06;
+      dark = (0.3 * behind + 0.3 * crest) * live;
+      white = crest * 0.35 * live;
+      light *= k; dark *= k;
+    } else if (shape > 4.5) {
+      // A normal blow: quiet while the arm goes up, a bright swipe when it lands.
+      float R = vSize.x, a = abs(atan(p.x, p.y)), side = (a - vSize.y) * r, e = max(max(r - R, 0.25 - r), side);
+      float in_ = 1.0 - smoothstep(-px, px, e), f = R * k - r, fill = smoothstep(-px, px, f) * in_, out_ = r / R;
+      float line = (1.0 - smoothstep(0.035, 0.035 + px, abs(e + 0.035))) * smoothstep(0.25, 0.8, out_), lip = fill * exp(-max(f, 0.0) * 6.0);
+      // Three claw marks that run along the arc.
+      float claw = smoothstep(0.2, 0.0, abs(fract(out_ * 4.0 + 0.1 * sin(a * 3.0)) - 0.5)) * smoothstep(0.3, 0.6, out_);
+      light = line * (0.35 + 0.25 * k) + lip * 0.42 + in_ * (0.08 + 0.06 * k) * (0.4 + out_) + fill * 0.24 * k + exp(-abs(e) * 8.0) * 0.07;
+      light = mix(light, in_ * (0.35 + 0.35 * out_ + claw * 0.8) + line * 0.7, live);
+      white = max(lip * 0.3, live * (0.35 + 0.5 * claw));
+      dark = in_ * (0.12 + 0.12 * k);
+      light *= 1.0 - smoothstep(0.2, 0.35, e);
+    } else if (shape > 3.5) {
       // Burning or acid ground: a ragged pool; k is how much of it is left.
       float n = noise(q * 1.7 + vec2(0.0, style < 1.5 ? -time * 1.4 : time * 0.15)) * 0.6 + noise(q * 4.3 - vec2(time * 0.2, style < 1.5 ? time * 2.2 : 0.0)) * 0.4;
       float d = r / vSize.x + (noise(q * 1.3) - 0.5) * 0.4, body = 1.0 - smoothstep(0.92, 1.1, d);
@@ -196,6 +256,28 @@ export class DangerMarks {
   /** Ground that burns or eats; `left` fades it in and out. */
   pool(x: number, y: number, z: number, r: number, left: number, fire: boolean): void {
     this.put(x, y, z, 0, r * 1.35, r * 1.35, 0, SHAPE.pool, fire ? STYLE.fire : STYLE.acid, left, r, 0, 0, fire ? 0xff6a1c : 0x86d83a, 1.25);
+  }
+
+  /** The arc of a normal blow ahead of a body, as far as it reaches; `strike` while it lands. */
+  arc(x: number, y: number, z: number, yaw: number, reach: number, half: number, k: number, strike: boolean, color: number): void {
+    // Up to 90 degrees to each side the arc lies in front of the body; a wider one gets the full square.
+    const front = half <= Math.PI / 2;
+    this.put(x, y, z, yaw, reach * (front ? Math.sin(half) : 1) + PAD, (front ? reach / 2 : reach) + PAD, front ? reach / 2 : 0, SHAPE.arc, STYLE.blow, k, reach, half, strike ? 1 : 0, color);
+  }
+
+  /** A ring of sound that runs outward; one that does not hurt is only a broken line. */
+  wave(x: number, y: number, z: number, r: number, strength: number, hurts: boolean, color: number): void {
+    this.put(x, y, z, 0, r + PAD * 2, r + PAD * 2, 0, SHAPE.wave, STYLE.blow, strength, r, 0, hurts ? 1 : 0, color);
+  }
+
+  /** Searchlight on the ground: `heat` 0 to 1 until it locks. */
+  spot(x: number, y: number, z: number, r: number, heat: number, locked: boolean, rim: number, color: number): void {
+    this.put(x, y, z, 0, r + PAD, r + PAD, 0, SHAPE.spot, STYLE.glass, heat, r, rim, locked ? 1 : 0, color);
+  }
+
+  /** A ring under a body (`RING`), turned by `turn`. */
+  ring(x: number, y: number, z: number, r: number, kind: number, strength: number, turn: number, color: number): void {
+    this.put(x, y, z, 0, r + PAD, r + PAD, 0, SHAPE.ring, kind, strength, r, turn, 0, color);
   }
 
   end(): void {

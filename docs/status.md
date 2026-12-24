@@ -54,7 +54,7 @@ What is in the game now. Updated 2026-12-23. Next work: `docs/migration.md` › 
 - The same now works on every map for ordinary houses, the S-Bahn viaducts (you look into the arches), the Sony Center with its passages, the KaDeWe and the station Marx-Engels-Platz (K7).
 - U-Bahn: the tracks lie in ballast, the platforms have green tiles and a yellow tiled edge, no more grass underground (K9). Tunnel walls on the camera side are low, so they hide nobody (K10).
 - Loot: every rarity has its own ring (legendary: a clock with cog teeth), beams with a hot core and rising sparks, a flash on landing (K11).
-- Danger marks: blows, fire, acid, glass and rushes each have their own drawing; all together cost one draw call (K12).
+- Danger marks: blows, fire, acid, glass and rushes each have their own drawing; all together cost one draw call (K12). The arcs of normal blows, roar rings, searchlight spots and rings under bodies too (K13).
 
 ## 2026-12-01
 

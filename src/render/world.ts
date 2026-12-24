@@ -1199,7 +1199,7 @@ export function buildWorld(materials: Materials): World {
 
   // The far ends of the passages fade into darkness.
   for (const s of COURTYARD.spawns) {
-    const veil = new Mesh(new PlaneGeometry(7, 5), new MeshBasicMaterial({ color: new Color(0x070d0e), transparent: true, opacity: 0.9, side: DoubleSide, depthWrite: false }));
+    const veil = new Mesh(new PlaneGeometry(7, 5), new MeshBasicMaterial({ color: new Color(0x070d0e), transparent: true, opacity: 0.9, side: DoubleSide, forceSinglePass: true, depthWrite: false }));
     const out = Math.abs(s.x) > Math.abs(s.z) * 1.2 ? new Vector3(Math.sign(s.x), 0, 0) : new Vector3(0, 0, Math.sign(s.z));
     if (out.z > 0) continue; // The south gate is behind the camera.
     veil.position.set(s.x + out.x * 2.6, 2.4, s.z + out.z * 2.6);

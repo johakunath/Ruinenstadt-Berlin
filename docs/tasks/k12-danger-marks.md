@@ -15,4 +15,4 @@ Twelfth part of the graphics pass (Johannes, 2026-12-24). Area, timing and colou
 - The ground below a mark is darkened, so it reads on bright paving too.
 - Code: `src/render/danger-marks.ts`, used by `src/render/threats.ts`. Test: `danger-marks.test.ts`.
 - Cost: one draw call for all marks together. Measured with 8 circles and 4 fires: 33 extra calls before, 1 now, on Qualität and Leistung alike.
-- Not changed: rings under bodies, searchlights, roar rings, the telegraph of normal blows.
+- Rings under bodies, searchlights, roar rings and the arcs of normal blows followed in K13 (`k13-blow-marks.md`).

@@ -187,7 +187,7 @@ export function buildCityView(): CityView {
   plane.position.y = -CITY.depth;
   plane.layers.set(FX_LAYER);
   plane.renderOrder = -1;
-  const cloudMat = new MeshBasicMaterial({ map: paintCloud(), transparent: true, depthWrite: false, fog: false, side: DoubleSide, opacity: 0.55 });
+  const cloudMat = new MeshBasicMaterial({ map: paintCloud(), transparent: true, depthWrite: false, fog: false, side: DoubleSide, forceSinglePass: true, opacity: 0.55 });
   const clouds = new InstancedMesh(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), cloudMat, CLOUDS);
   clouds.layers.set(FX_LAYER);
   clouds.frustumCulled = false;

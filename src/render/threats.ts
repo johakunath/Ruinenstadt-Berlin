@@ -1,17 +1,14 @@
 // What enemies put into the world (M12): marked circles that fill until they go off, rush lines,
 // shots, burning and acid ground, roar rings, the gold ring under an open body. Pooled, unlit,
-// on the FX layer: no lights, no shadows, the same cost on both profiles. Circles, sectors, strips, rush lines and
-// burning ground are one draw call together (`danger-marks.ts`).
-// M12c: the Wachdrohne's searchlight (a decal and a beam per spot, at most two), the pink ring under a
-// winding Boxenkopf, sparks over dazed drones. Each visible piece is one draw call, nothing else.
-// M15: hour sectors of the Weltzeituhr (ring slices), its minute hand (a turning strip), green root
-// circles and the roots round a held hero.
-// WP5: the pink ring under a howling Heuler, its harmless howl ring (half as bright), pink sparks over driven bodies.
-// M16: white-violet glass bursts with a shard spray (pooled particles), the Diva's prism strips (three slots), a
-// gold ring under a guarded Ringvater and a warm one under the real Spiegelpaar, the Conférencier's spotlight from
-// above. Each visible piece is one draw call; no lights.
+// on the FX layer: no lights, no shadows, the same cost on both profiles. Everything that lies on the ground, also the
+// arcs of normal blows, is one draw call together (`danger-marks.ts`); shots, searchlight beams and life bars are their own.
+// M12c: the Wachdrohne's searchlight (a spot and a beam, at most two), the pink ring under a winding Boxenkopf,
+// sparks over dazed drones. M15: hour sectors of the Weltzeituhr and its minute hand, green root circles and the
+// roots round a held hero. WP5: the pink ring under a howling Heuler, its harmless howl ring, pink sparks over driven
+// bodies. M16: white-violet glass bursts with a shard spray (pooled particles), the Diva's prism strips, a gold ring
+// under a guarded Ringvater and a warm one under the real Spiegelpaar, the Conférencier's spotlight from above.
 import {
-  AdditiveBlending, CircleGeometry, ConeGeometry, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, RingGeometry, SphereGeometry, Sprite, SpriteMaterial,
+  AdditiveBlending, ConeGeometry, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, SphereGeometry, Sprite, SpriteMaterial,
   Vector3,
 } from 'three';
 import { BOSS, THREAT } from '../data/enemies';
@@ -21,14 +18,14 @@ import { sweepAngle } from '../sim/threats';
 import type { Sim, SimEvent } from '../sim/types';
 import type { Emitters } from './abilities';
 import { groundY } from './ground';
-import { DangerMarks, STYLE, styleOf } from './danger-marks';
+import { DangerMarks, RING, STYLE, styleOf } from './danger-marks';
 import { FX_LAYER } from './layers';
 import { ownHeight } from './enemies';
 
 const BARS = 18;
 /** Where the life bar floats, per body. */
 const BAR_Y = { zombie: 2.05, human: 2.05, female: 2, raptor: 1.55, rex: 3.9, crow: 2.2, rat: 0.6, drone: 2.4, mech: 2.3, mechBig: 4, kern: 1.25, koloss: 6.5, clock: 9, carpet: 2.3 } as const;
-const SHOTS = 96, WAVES = 8, OPEN = 6, SPOTS = 2, PULSES = 6, MARKS = 2;
+const SHOTS = 96, SPOTS = 2;
 const ZONE_COLOR = {
   slam: 0xff4a1e, flame: 0xff7a1e, bomb: 0xff2a2a, tail: 0xff4a1e, acid: 0x8fe04a, shove: 0xffa03a, land: 0x43d1cf, root: 0x97c459, slab: 0xffa03a, hour: 0xff3a2a,
   // M16: white-violet shard bursts, the Logenbrecher's crimson blow, the prism ray, the gold applause.
@@ -46,31 +43,17 @@ function fx<T extends Mesh | InstancedMesh>(m: T, order = 3): T {
   m.frustumCulled = false;
   return m;
 }
-const add = (color: number, opacity = 1): MeshBasicMaterial => new MeshBasicMaterial({ color, transparent: true, opacity, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, fog: false });
-const flat = (m: Mesh): Mesh => {
-  m.rotation.x = -Math.PI / 2;
-  m.visible = false;
-  return m;
-};
+const add = (color: number, opacity = 1): MeshBasicMaterial => new MeshBasicMaterial({ color, transparent: true, opacity, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, forceSinglePass: true, fog: false });
 
 export class ThreatView {
   readonly group = new Group();
   private readonly rng = new Rng(11);
   /** Every filling mark on the ground, rush lines and burning ground: one draw call. */
   private readonly danger = new DangerMarks();
-  private readonly waves: Mesh[] = [];
-  private readonly open: Mesh[] = [];
-  private readonly spots: Array<{ rim: Mesh; fill: Mesh; beam: Mesh }> = [];
-  private readonly pulses: Mesh[] = [];
-  /** M12c: the pink ring round a hero the Türsteher holds; it closes as the hold runs out. */
-  private readonly held: Mesh;
+  private readonly beams: Mesh[] = [];
   private readonly globs: InstancedMesh;
   private readonly bossShots: InstancedMesh;
   private readonly bars: Array<{ back: Sprite; fill: Sprite }> = [];
-  /** M15: the green roots round a hero a Wurzler holds. */
-  private readonly roots: Mesh;
-  /** M16: the rings that mark a guarded Ringvater and the real Spiegelpaar. */
-  private readonly marks: Mesh[] = [];
   private time = 0;
 
   constructor(private readonly emit: Emitters) {
@@ -89,42 +72,15 @@ export class ThreatView {
       this.bars.push({ back: mk(0x120c0a, 8), fill: mk(0xd8452e, 9) });
     }
     this.group.add(this.danger.mesh);
-    this.roots = fx(flat(new Mesh(new RingGeometry(0.35, 0.62, 10, 1), add(0x97c459, 0.8))), 3);
-    this.group.add(this.roots);
-    for (let i = 0; i < MARKS; i++) {
-      const m = fx(flat(new Mesh(new RingGeometry(0.88, 1, 40), add(0xf2d14b, 0.8))), 2);
-      this.group.add(m);
-      this.marks.push(m);
-    }
-    for (let i = 0; i < WAVES; i++) {
-      const m = fx(flat(new Mesh(new RingGeometry(0.955, 1, 72), add(0xff5a8a, 0.9))), 3);
-      this.group.add(m);
-      this.waves.push(m);
-    }
-    for (let i = 0; i < OPEN; i++) {
-      // Punish window: white, not yellow (playtest 2026-11-18: yellow reads as an NPC talk ring).
-      const m = fx(flat(new Mesh(new RingGeometry(0.86, 1, 36, 1, 0, Math.PI * 1.7), add(0xf4f1ea, 0.9))), 2);
-      this.group.add(m);
-      this.open.push(m);
-    }
     for (let i = 0; i < SPOTS; i++) {
-      const rim = fx(flat(new Mesh(new RingGeometry(0.9, 1, 48), add(0xd8fff8, 0.8))), 2);
-      const fill = fx(flat(new Mesh(new CircleGeometry(1, 36), add(0x9ff0ea, 0.22))), 2);
       // The beam from the lens to the spot: an open cone, tip at the top.
       const cone = new ConeGeometry(1, 1, 20, 1, true);
       cone.translate(0, -0.5, 0);
       const beam = fx(new Mesh(cone, add(0x9ff0ea, 0.045)), 4);
       beam.visible = false;
-      this.group.add(rim, fill, beam);
-      this.spots.push({ rim, fill, beam });
+      this.group.add(beam);
+      this.beams.push(beam);
     }
-    for (let i = 0; i < PULSES; i++) {
-      const m = fx(flat(new Mesh(new RingGeometry(0.82, 1, 40), add(0xff4fa3, 0.7))), 2);
-      this.group.add(m);
-      this.pulses.push(m);
-    }
-    this.held = fx(flat(new Mesh(new RingGeometry(0.8, 1, 40), add(0xff4fa3, 0.9))), 3);
-    this.group.add(this.held);
     const inst = (r: number, color: number): InstancedMesh => {
       const m = fx(new InstancedMesh(new SphereGeometry(r, 8, 6), new MeshBasicMaterial({ color, fog: false }), SHOTS), 5);
       m.count = 0;
@@ -185,40 +141,30 @@ export class ThreatView {
       D.ray(w.x + Math.sin(yaw) * half, groundY(w.x, w.z) + 0.09, w.z + Math.cos(yaw) * half, yaw, w.width, half, Math.min(1, w.t / w.wind), t >= 0, STYLE.blow, 0xff2a1e);
     }
 
-    // Roots round a held hero (a Wurzler; the Türsteher's grab shows its own pink ring below).
+    // Roots round a held hero (a Wurzler), or the pink ring of the Türsteher's grab, which closes as the hold runs out.
     const p = s.player;
-    this.roots.visible = p.root > 0 && p.rootBy === 0;
-    if (this.roots.visible) {
-      const x = lerp(p.px, p.x, alpha), z = lerp(p.pz, p.z, alpha);
-      this.roots.position.set(x, groundY(x, z) + 0.08, z);
-      this.roots.rotation.z = Math.sin(this.time * 9) * 0.2;
+    if (p.root > 0 && p.state !== 'dead') {
+      const x = lerp(p.px, p.x, alpha), z = lerp(p.pz, p.z, alpha), y = groundY(x, z) + 0.09;
+      if (p.rootBy === 0) D.ring(x, y, z, 0.62, RING.root, 0.95, Math.sin(this.time * 9) * 0.2, 0x97c459);
+      else D.ring(x, y, z, 0.55 + 0.6 * p.root, RING.held, 0.75 + 0.25 * Math.sin(this.time * 18), this.time * 0.8, 0xff4fa3);
     }
 
-
-    // Rush lines while a pounce, lunge, dive or charge winds up; the gold ring under open bodies.
-    let no = 0, np = 0, nm = 0;
+    // Arcs of normal blows, rush lines while a pounce, lunge, dive or charge winds up, rings under bodies.
     for (const e of s.enemies) {
       if (e.state === 'dead') continue;
       const x = lerp(e.px, e.x, alpha), z = lerp(e.pz, e.z, alpha);
       const sp = e.sp;
-      // M16: a gold ring while the Ringvater's guard lives; a warm ring under the real Spiegelpaar (her reflection has none).
-      const mark = (e.kind === 'ringvater' && guarded(s, e)) || e.kind === 'spiegelpaar';
-      if (mark && nm < MARKS) {
-        const m = this.marks[nm++]!;
-        m.visible = true;
-        m.position.set(x, groundY(x, z) + 0.085, z);
-        m.scale.setScalar(e.def.radius * (e.kind === 'ringvater' ? 2.4 : 1.9));
-        (m.material as MeshBasicMaterial).color.setHex(e.kind === 'ringvater' ? 0xf2d14b : 0xff6a7a);
-        (m.material as MeshBasicMaterial).opacity = 0.55 + 0.25 * Math.sin(this.time * 4);
+      if (e.state === 'windup' || e.state === 'strike') {
+        const strike = e.state === 'strike';
+        D.arc(x, groundY(x, z) + 0.05, z, e.facing, e.def.reach, e.def.halfAngle, strike ? 1 : Math.min(1, e.stateT / e.def.windup), strike, 0xff4a1e);
       }
+      // M16: a gold ring while the Ringvater's guard lives; a warm ring under the real Spiegelpaar (her reflection has none).
+      const ring = e.kind === 'ringvater';
+      if ((ring && guarded(s, e)) || e.kind === 'spiegelpaar') D.ring(x, groundY(x, z) + 0.085, z, e.def.radius * (ring ? 2.4 : 1.9), RING.guard, 0.75 + 0.25 * Math.sin(this.time * 4), this.time * 0.3, ring ? 0xf2d14b : 0xff6a7a);
       // M12c: a pink ring fills under a body that winds up a bass ring or a beat.
-      if (e.state === 'special' && sp && (sp.kind === 'bass' || sp.kind === 'beat' || sp.kind === 'howl') && e.stateT < sp.wind && np < PULSES) {
-        const m = this.pulses[np++]!;
+      if (e.state === 'special' && sp && (sp.kind === 'bass' || sp.kind === 'beat' || sp.kind === 'howl') && e.stateT < sp.wind) {
         const k = e.stateT / sp.wind;
-        m.visible = true;
-        m.position.set(x, groundY(x, z) + 0.09, z);
-        m.scale.setScalar(e.def.radius * (1.4 + 1.6 * k));
-        (m.material as MeshBasicMaterial).opacity = 0.35 + 0.5 * k;
+        D.ring(x, groundY(x, z) + 0.09, z, e.def.radius * (1.4 + 1.6 * k), RING.build, 0.4 + 0.6 * k, 0, 0xff4fa3);
       }
       // WP5 Zünder: sparks fly off the burning fuse, a shower of them while it burns down.
       if (e.kind === 'zuender' && R.next() < dt * (e.state === 'special' && sp?.kind === 'fuse' ? 40 : 4)) {
@@ -239,62 +185,29 @@ export class ThreatView {
         // The strip lies on the ground and runs from the body along the locked direction.
         D.rush(x, groundY(x, z) + 0.06, z, Math.atan2(sp.dx, sp.dz), e.def.radius, sp.speed * sp.go + e.def.radius, e.stateT / sp.wind, 0xff3a1e);
       }
-      if (e.open > 0 && no < OPEN) {
-        const m = this.open[no++]!;
-        m.visible = true;
-        m.position.set(x, groundY(x, z) + 0.08, z);
-        m.rotation.z = this.time * 2.4;
-        m.scale.setScalar(e.def.radius * 2.1);
-        (m.material as MeshBasicMaterial).opacity = Math.min(0.9, e.open * 3);
-      }
-    }
-    for (let i = no; i < OPEN; i++) this.open[i]!.visible = false;
-    for (let i = np; i < PULSES; i++) this.pulses[i]!.visible = false;
-    for (let i = nm; i < MARKS; i++) this.marks[i]!.visible = false;
-
-    // M12c: held by the Türsteher.
-    const hp = s.player;
-    this.held.visible = hp.root > 0 && hp.rootBy !== 0 && hp.state !== 'dead';
-    if (this.held.visible) {
-      const x = lerp(hp.px, hp.x, alpha), z = lerp(hp.pz, hp.z, alpha);
-      this.held.position.set(x, groundY(x, z) + 0.1, z);
-      this.held.scale.setScalar(0.55 + 0.6 * hp.root);
-      (this.held.material as MeshBasicMaterial).opacity = 0.6 + 0.3 * Math.sin(this.time * 18);
+      // Punish window: white, not yellow (playtest 2026-11-18: yellow reads as an NPC talk ring).
+      if (e.open > 0) D.ring(x, groundY(x, z) + 0.08, z, e.def.radius * 2.1, RING.open, Math.min(1, e.open * 3), this.time * 1.6, 0xf4f1ea);
     }
 
     // M12c searchlights: white-cyan, brighter while the hero stands in it, red when it locks.
-    this.spots.forEach((m, i) => {
+    this.beams.forEach((beam, i) => {
       const q = T.spots[i];
-      m.rim.visible = m.fill.visible = m.beam.visible = !!q;
+      beam.visible = !!q;
       if (!q) return;
       const x = lerp(q.px, q.x, alpha), z = lerp(q.pz, q.z, alpha), y = groundY(x, z);
-      const lock = q.flash > 0 ? 1 : 0;
-      const heat = Math.min(1, q.inT / 0.6);
-      m.rim.position.set(x, y + 0.075, z);
-      m.fill.position.set(x, y + 0.07, z);
-      m.rim.scale.setScalar(q.r);
-      m.fill.scale.setScalar(q.r * (1 - 0.25 * heat));
-      const c = lock ? (Math.sin(this.time * 40) > 0 ? 0xff2a2a : 0xff8060) : 0xd8fff8;
-      (m.rim.material as MeshBasicMaterial).color.setHex(c);
-      (m.fill.material as MeshBasicMaterial).color.setHex(lock ? 0xff3a2a : 0x9ff0ea);
-      (m.fill.material as MeshBasicMaterial).opacity = 0.18 + 0.25 * heat + 0.3 * lock;
-      (m.rim.material as MeshBasicMaterial).opacity = q.cool > 0 ? 0.35 : 0.85;
-      // Beam from the source's lens down to the spot.
-      const src = s.enemies.find((e) => e.id === q.src);
-      if (!src) { m.beam.visible = false; return; }
+      const lock = q.flash > 0, src = s.enemies.find((e) => e.id === q.src);
       // M16: the Conférencier's spotlight falls from high above the stage (warm white), not from a lens.
-      const stage = src.kind === 'conferencier';
-      if (stage && !lock) {
-        (m.rim.material as MeshBasicMaterial).color.setHex(0xfff0c8);
-        (m.fill.material as MeshBasicMaterial).color.setHex(0xffe0a0);
-      }
+      const stage = src?.kind === 'conferencier';
+      D.spot(x, y + 0.075, z, q.r, Math.min(1, q.inT / 0.6), lock, q.cool > 0 ? 0.4 : 1, lock ? (Math.sin(this.time * 40) > 0 ? 0xff2a2a : 0xff8060) : stage ? 0xffe6b0 : 0xb8f6f0);
+      // Beam from the source's lens down to the spot.
+      if (!src) { beam.visible = false; return; }
       const sx = stage ? x - 1.5 : lerp(src.px, src.x, alpha), sz = stage ? z - 1 : lerp(src.pz, src.z, alpha), sy = stage ? y + 9 : groundY(sx, sz) + 2.25;
       dirV.set(x - sx, y - sy, z - sz);
       const len = dirV.length();
-      m.beam.position.set(sx, sy, sz);
-      m.beam.quaternion.setFromUnitVectors(up, dirV.multiplyScalar(-1 / (len || 1)));
-      m.beam.scale.set(q.r, len, q.r);
-      (m.beam.material as MeshBasicMaterial).color.setHex(lock ? 0xff3a2a : stage ? 0xffe0a0 : 0x9ff0ea);
+      beam.position.set(sx, sy, sz);
+      beam.quaternion.setFromUnitVectors(up, dirV.multiplyScalar(-1 / (len || 1)));
+      beam.scale.set(q.r, len, q.r);
+      (beam.material as MeshBasicMaterial).color.setHex(lock ? 0xff3a2a : stage ? 0xffe0a0 : 0x9ff0ea);
     });
 
     // Life bars: bosses first (the Spiegelbild cannot be hurt), then bodies that took damage, first come first served.
@@ -336,19 +249,14 @@ export class ThreatView {
       D.pool(h.x, groundY(h.x, h.z) + 0.06, h.z, h.r, Math.min(1, h.t * 1.5) * Math.min(1, (h.max - h.t) * 6 + 0.2), h.kind === 'fire');
       if (R.next() < dt * 5) E.glow(h.x + R.range(-h.r, h.r) * 0.6, groundY(h.x, h.z) + 0.1, h.z + R.range(-h.r, h.r) * 0.6, 0, R.range(1, 2.4), 0, R.range(0.3, 0.6), R.range(0.2, 0.4), h.kind === 'fire' ? 1.5 : 0.5, h.kind === 'fire' ? 0.6 : 1.6, 0.12, -1.2, 0.3);
     }
-    D.end();
-
     // Roar rings.
-    this.waves.forEach((m, i) => {
-      const w = T.waves[i];
-      m.visible = !!w && w.r > 0;
-      if (!w || w.r <= 0) return;
-      const r = Math.min(w.max, w.r + w.speed * dt * alpha);
-      m.position.set(w.x, groundY(w.x, w.z) + 0.1, w.z);
-      m.scale.setScalar(r);
+    for (const w of T.waves) {
+      if (w.r <= 0) continue;
+      const r = Math.min(w.max, w.r + w.speed * dt * alpha), hurts = w.damage > 0 || w.floor > 0;
       // A harmless ring (the Heuler's howl) only shows its reach.
-      (m.material as MeshBasicMaterial).opacity = (w.damage > 0 || w.floor > 0 ? 0.95 : 0.45) * (1 - (r / w.max) ** 3);
-    });
+      D.wave(w.x, groundY(w.x, w.z) + 0.1, w.z, r, 1 - (r / w.max) ** 3, hurts, 0xff5a8a);
+    }
+    D.end();
   }
 }
 

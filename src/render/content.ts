@@ -40,7 +40,7 @@ const glowSprite = (inner: string, outer: string, size: number): Sprite => {
   return s;
 };
 const flat = (geo: RingGeometry | CircleGeometry, color: number, opacity: number): Mesh => {
-  const m = new Mesh(geo, new MeshBasicMaterial({ color, transparent: true, opacity, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, fog: false }));
+  const m = new Mesh(geo, new MeshBasicMaterial({ color, transparent: true, opacity, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, forceSinglePass: true, fog: false }));
   m.rotation.x = -Math.PI / 2;
   m.layers.set(FX_LAYER);
   m.renderOrder = 2;
@@ -174,7 +174,7 @@ export class ContentView {
     const chute = new Mesh(new ConeGeometry(0.9, 0.5, 8, 1, true), materials.surface({ color: 0xcfc6ae, roughness: 0.95, doubleSided: true }));
     chute.position.set(0.5, 0.86, 0.2);
     chute.rotation.z = -0.7;
-    this.beam = new Mesh(new CylinderGeometry(0.12, 0.3, 14, 10, 1, true), new MeshBasicMaterial({ color: 0xf2d14b, transparent: true, opacity: 0.3, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, fog: false }));
+    this.beam = new Mesh(new CylinderGeometry(0.12, 0.3, 14, 10, 1, true), new MeshBasicMaterial({ color: 0xf2d14b, transparent: true, opacity: 0.3, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, forceSinglePass: true, fog: false }));
     this.beam.position.y = 7;
     this.beam.layers.set(FX_LAYER);
     this.crate.add(box, strap, chute, this.beam);

@@ -33,7 +33,7 @@ export function buildSearchlights(m: MapDef): Searchlights | null {
     col.set([0.95 * k, 0.93 * k, 0.85 * k], i * 3);
   }
   geo.setAttribute('color', new BufferAttribute(col, 3));
-  const mat = new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: OPACITY, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, fog: false });
+  const mat = new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: OPACITY, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, forceSinglePass: true, fog: false });
   const mesh = new InstancedMesh(geo, mat, src.length);
   mesh.layers.set(FX_LAYER);
   mesh.frustumCulled = false;
