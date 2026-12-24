@@ -1,4 +1,4 @@
-// usage: node tools/pose-check.mjs <outdir> kind,kind,... ["views=front,back&zoom=1"]   (dev server running)
+// usage: node tools/pose-check.mjs <outdir> kind,kind,... ["views=front,back&zoom=1&was=walker"]   (dev server running)
 // Prints what each body costs (draw calls, triangles, time to dress). One PNG per kind: ten poses across (stand, four walk phases, wind-up, blow, recover, stagger), camera sides down.
 import { chromium } from 'playwright';
 const [dir = '.', kinds = 'feldwebel', query = ''] = process.argv.slice(2);

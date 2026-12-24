@@ -2,8 +2,11 @@
 import { readFileSync } from 'node:fs';
 import { Bone, BufferAttribute, BufferGeometry, Group, Matrix4, MeshBasicMaterial, Skeleton, SkinnedMesh, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
+import type { EnemyKind } from '../../data/enemies';
 import type { LitMaterial } from '../materials';
 import type { GearKit } from './kit';
+import { sculpt } from './sculpt';
+import { CYBER, FEST, REVUE } from './tables';
 import { above, below, bodyShape, dress, hold, neckline, sleeveless, stripe, Tailor } from './tailor';
 
 interface Gltf {
@@ -108,6 +111,21 @@ describe('dress', () => {
     expect(sewn).toBe(1);
     expect(a[0]!.geometry).toBe(b[0]!.geometry);
     expect(a[0]!.skeleton).toBe((model.children.find((o) => (o as SkinnedMesh).isSkinnedMesh) as SkinnedMesh).skeleton);
+  });
+
+  it('names a body shape for every mesh, so a pooled body never keeps clothes cut for another', () => {
+    const mesh = model.children.find((o) => (o as SkinnedMesh).isSkinnedMesh) as SkinnedMesh, shapes = new Map<BufferGeometry, string>();
+    for (const kind of Object.keys({ ...FEST, ...REVUE, ...CYBER }) as EnemyKind[]) {
+      const shape = sculpt(model, kind), known = shapes.get(mesh.geometry);
+      if (known) expect(shape).toBe(known); else expect([...shapes.values()], kind).not.toContain(shape);
+      shapes.set(mesh.geometry, shape);
+    }
+    // The Zecher shirt is shared by the Schlurfer and the Speier, whose belly needs its own cut.
+    expect(FEST.walker).toBe(FEST.spitter);
+    const cut = (kind: EnemyKind): BufferGeometry => { sculpt(model, kind); return dress(model, 'shirt', kit, wool, true, (t) => t.cut(VEST))[0]!.geometry; };
+    const far = (g: BufferGeometry): number => Math.max(...points(g).map((p) => p.z));
+    expect(far(cut('spitter'))).toBeGreaterThan(far(cut('walker')) + 0.05);
+    sculpt(model, null);
   });
 
   it('holds a rigid piece at its place in the bind pose', () => {

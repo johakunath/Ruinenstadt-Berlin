@@ -40,7 +40,7 @@ import { MECH, mechGear, type MechSet, poseMech, TOWER_BONES, towerGear } from '
 import { poseZombie } from './enemy/pose-zombie';
 import { buildRat, poseRat, type Rat } from './enemy/rat';
 import { buildRug, poseRug, type Rug } from './enemy/rug';
-import { BUILD, CLOTH, CLOTH_BRIGADE, CYBER, EYES, FEST, type FestKey, type GearKey, OWN_MOVES, OWN_TINTS, RAGS, REVUE, type RevueKey, SHAPE, STRAIGHT, STRAIGHT_ARMS, TINTS, UPRIGHT } from './enemy/tables';
+import { BUILD, CLOTH, CLOTH_BRIGADE, CYBER, EYES, FEST, type GearKey, OWN_MOVES, OWN_TINTS, RAGS, REVUE, SHAPE, STRAIGHT, STRAIGHT_ARMS, TINTS, UPRIGHT } from './enemy/tables';
 import { groundY } from './ground';
 import type { LitMaterial, Materials } from './materials';
 import { ZAP_TIME } from './status-fx';
@@ -80,10 +80,8 @@ export class EnemyView {
   /** M12c drones, built on first use (one view can carry a small drone or the Wachdrohne). */
   private readonly drones: { small?: Drone; big?: Drone } = {};
   drone: Drone | null = null;
-  /** M12c: pink cables on neon maps (plain bodies), and the speaker rings of this body. */
-  private cyber: Object3D[] | null = null;
-  /** M16: 1920s dress on `revue` maps, built per dress on first use; the Diva's floating fans (one merged mesh). */
-  private readonly revue = new Map<RevueKey | FestKey, Object3D[]>();
+  /** District dress over the plain kinds (M12c cables, M16 1920s dress, M18 Zecher), built on first use per dress and body shape (`sculpt`). */
+  private readonly overlays = new Map<string, Object3D[]>();
   /** M18: the Sultan's carpet, the Bauherr's scaffold and mixer on the Koloss, the code-built Teppichschlinger. */
   carpet: Group | null = null;
   scooter: Group | null = null;
@@ -453,7 +451,7 @@ export class EnemyView {
       if (!this.ownBody || this.moves?.shape) for (const [n, v] of Object.entries(SHAPE[e.kind] ?? {})) if (!this.ownBody || n !== 'Head') this.bones.get(n)?.scale.setScalar(v);
       for (const list of this.gear.values()) for (const g of list) g.visible = false;
       // Bellies and throats are part of the body, not balls stuck onto it.
-      sculpt(this.model, this.ownBody ? null : e.kind);
+      const shape = sculpt(this.model, this.ownBody ? null : e.kind);
       // H4: an own body carries its uniform and helmet; only the weapon rack (below) stays.
       const keep = this.moves?.keep;
       let gear = this.ownBody && !keep ? [] : this.gear.get(key);
@@ -467,16 +465,14 @@ export class EnemyView {
       this.hanging = gear.filter((g) => g.userData.hang !== undefined);
       // Speaker heads start at rest size.
       for (const g of gear) g.scale.setScalar(g.userData.rest ??= g.scale.x);
-      const cyber = neon && !!CYBER[e.kind];
-      if (cyber && !this.cyber) this.cyber = this.inIdle(() => gearFor('cyber', this.model!, this.materials, this.castShadow, undefined, this.cloths()));
-      for (const g of this.cyber ?? []) g.visible = cyber;
-      // M16 revue maps: one dress per plain kind (the walker's by its id: tails or an usher's jacket); the
-      // stagehand's apron replaces the Brocken's vest.
-      // M18 fest maps: the Zecher overlay (the Brocken keeps his vest and only gets a mug).
+      // Over it the district dress. M12c neon maps: cables. M16 revue maps: one dress per plain kind (the walker's by its
+      // id: tails or an usher's jacket); the stagehand's apron replaces the Brocken's vest. M18 fest maps: the Zecher (the
+      // Brocken keeps his vest and only gets a mug). Cut per body shape: a pooled body may come back with a belly.
       const dresses = dress === 'revue' ? REVUE[e.kind] : undefined;
-      const wear: RevueKey | FestKey | undefined = dresses ? dresses[e.id % dresses.length]! : dress === 'fest' ? FEST[e.kind] : undefined;
-      if (wear && !this.revue.has(wear)) this.revue.set(wear, this.inIdle(() => gearFor(wear, this.model!, this.materials, this.castShadow, undefined, this.cloths())));
-      for (const [k, list] of this.revue) for (const g of list) g.visible = k === wear;
+      const wear = dresses ? dresses[e.id % dresses.length]! : dress === 'fest' ? FEST[e.kind] : neon && CYBER[e.kind] ? 'cyber' : undefined;
+      const over = wear && `${wear}|${shape}`;
+      if (over && !this.overlays.has(over)) this.overlays.set(over, this.inIdle(() => gearFor(wear, this.model!, this.materials, this.castShadow, undefined, this.cloths())));
+      for (const [k, list] of this.overlays) for (const g of list) g.visible = k === over;
       if (dresses && e.kind === 'brute') for (const g of gear) g.visible = false;
       // Officers carry a saber.
       const armed = e.kind === 'feldwebel' || e.kind === 'hauptmann';

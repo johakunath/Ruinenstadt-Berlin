@@ -58,11 +58,12 @@ function shaped(g: BufferGeometry, kind: EnemyKind, push: Push[]): BufferGeometr
   return s;
 }
 
-/** Gives `model` the body shape of `kind` (or its plain one back). */
-export function sculpt(model: Object3D, kind: EnemyKind | null): void {
+/** Gives `model` the body shape of `kind` (or its plain one back). Returns the shape's name: clothes cut for one do not fit another. */
+export function sculpt(model: Object3D, kind: EnemyKind | null): EnemyKind | 'plain' {
   const push = kind ? SCULPT[kind] : undefined;
   for (const mesh of bodyMeshes(model)) {
     const plain = (mesh.userData.plain ??= mesh.geometry) as BufferGeometry;
     mesh.geometry = push && kind ? shaped(plain, kind, push) : plain;
   }
+  return push && kind ? kind : 'plain';
 }

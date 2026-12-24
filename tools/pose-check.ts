@@ -46,7 +46,11 @@ async function main(): Promise<void> {
     const e = spawnEnemy(sim, 0, 0, kind);
     e.facing = e.pfacing = 0;
     const v = new EnemyView(assets, materials, def.body, false, { own, gdr: q.get('gdr') === '1' });
-    v.assign(e, q.get('neon') === '1', q.get('revue') === '1' ? 'revue' : q.get('fest') === '1' ? 'fest' : null);
+    const dress = (x: typeof e): void => v.assign(x, q.get('neon') === '1', q.get('revue') === '1' ? 'revue' : q.get('fest') === '1' ? 'fest' : null);
+    // `was=walker`: a pooled body that was another kind before, as in the game.
+    const was = q.get('was') as EnemyKind | null;
+    if (was) dress({ ...e, kind: was, def: ENEMIES[was] });
+    dress(e);
     return { e, v };
   };
   // What the clothes and gear cost: time of the first dressing (built) and of a second body (shared), draws, triangles.
