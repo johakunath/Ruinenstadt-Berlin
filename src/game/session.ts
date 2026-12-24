@@ -49,7 +49,7 @@ function buildMap(opts: Options): GameMap | null {
     const lots = generateLots(def);
     const props = generateProps(def, lots);
     // Dev showcase (`?props=crane,stall:1.5*4`, kind[:size][*count]): rows of six props near the start on the
-    // nearest free ground (no building, car or container within the block), all facing south (rot 0) so fronts compare.
+    // nearest free ground (no building, car or container within the block) or at `?propsat=x,z`, all facing south (rot 0) so fronts compare.
     const show = new URLSearchParams(location.search).get('props');
     if (show) {
       const items = show.split(',').flatMap((k) => { const [head = '', n] = k.split('*'); const [kind, size] = head.split(':'); return Array.from({ length: Number(n) || 1 }, () => ({ kind: kind as Prop['kind'], size: Number(size) || 1 })); });
@@ -57,7 +57,9 @@ function buildMap(opts: Options): GameMap | null {
       const busy = (x0: number, z0: number): boolean => lots.some((l) => Math.abs(l.x - x0 - span / 2) < span / 2 + Math.max(l.w, l.d) / 2 && Math.abs(l.z - z0 - deep / 2) < deep / 2 + Math.max(l.w, l.d) / 2)
         || props.some((p) => (p.kind === 'car' || p.kind === 'crane' || p.kind === 'container') && p.x > x0 - 3 && p.x < x0 + span && p.z > z0 - 3 && p.z < z0 + deep);
       let ox = def.start.x + 5, oz = def.start.z - 4;
-      search: for (let r = 0; r < 30; r += 3) for (let a = 0; a < 16; a++) {
+      const spot = new URLSearchParams(location.search).get('propsat')?.split(',').map(Number);
+      if (spot?.length === 2) [ox, oz] = spot as [number, number];
+      else search: for (let r = 0; r < 30; r += 3) for (let a = 0; a < 16; a++) {
         const x = def.start.x + 3 + Math.cos(a * Math.PI / 8) * r, z = def.start.z - 3 + Math.sin(a * Math.PI / 8) * r;
         if (!busy(x, z)) { ox = x; oz = z; break search; }
       }

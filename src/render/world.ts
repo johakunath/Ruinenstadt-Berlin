@@ -25,6 +25,7 @@ import {
   paintShopWindow, paintSign, paintStucco, paintVan, paintWindows, paintWood, type PaintOptions,
 } from './paint';
 import { buildBin, buildCrate } from './breakable-parts';
+import { buildBeacon, buildBench, buildBollard, buildCampfire, buildDrum, buildFencePanel, buildRoadBlock, buildWorkBoard } from './street-furniture';
 import { buildCar, buildUrbanProp } from './props-urban';
 import { buildMarketProp } from './props-market';
 import { buildMitteProp } from './props-mitte';
@@ -767,21 +768,16 @@ export function buildProp(b: Builder, p: Prop, rng: Rng): void {
   }
   switch (p.kind) {
     case 'fireBarrel': {
-      b.geo(m.rust, new CylinderGeometry(0.4, 0.37, 0.95, 14, 1, true), at(p, 0, 0.475, 0));
-      for (const y of [0.3, 0.66]) b.geo(m.rust, new CylinderGeometry(0.415, 0.415, 0.05, 14, 1, true), at(p, 0, y, 0), [0.7, 0.65, 0.6]);
-      b.geo(m.coals, new CircleGeometry(0.38, 14), at(p, 0, 0.8, 0, -Math.PI / 2));
+      buildDrum(b, at(p), rng);
       b.fires.push(new Vector3(p.x, 0.85, p.z));
       b.light(new Vector3(p.x, 1.6, p.z), 0xff8a3c, 32 * p.size, 14 * Math.sqrt(p.size), 1, 6.5 * Math.sqrt(p.size), { halo: 0.6 * p.size });
       b.shadowBox(at(p, 0, 0.475, 0), 0.7, 0.95, 0.7);
       break;
     }
     case 'workLamp': {
-      // Construction lamp: red and white board on two legs, a yellow lamp on top (no flame).
-      for (const x of [-0.45, 0.45]) b.box(m.iron, at(p, x, 0.45, 0), 0.05, 0.9, 0.05, [0.8, 0.8, 0.8]);
-      for (let i = 0; i < 4; i++) b.box(m.plaster.cream ?? m.stucco, at(p, -0.375 + i * 0.25, 0.75, 0), 0.25, 0.22, 0.04, i % 2 ? [1.3, 1.25, 1.2] : [1.3, 0.35, 0.25]);
-      // Warm halogen or cold LED, aimed: the pool reaches out in front of the board.
+      // Striped construction board with a lamp (no flame): warm halogen or cold LED, aimed, the pool reaches out in front.
       const cold = rng.next() < 0.45;
-      b.geo(m.lampGlass, new CylinderGeometry(0.09, 0.09, 0.1, 10), at(p, 0.3, 0.95, 0, Math.PI / 2), cold ? [1.2, 1.5, 1.8] : [1.6, 1.2, 0.4]);
+      buildWorkBoard(b, at(p), cold ? [1.2, 1.5, 1.8] : [1.6, 1.2, 0.4]);
       b.light(new Vector3(p.x, 1.4, p.z), cold ? 0xd8ecff : 0xffb060, 22 * p.size, 11 * Math.sqrt(p.size), 0.02, 5 * Math.sqrt(p.size), { yaw: p.rot, stretch: 1.7, reach: 2.6, halo: 0.35 });
       break;
     }
@@ -849,10 +845,7 @@ export function buildProp(b: Builder, p: Prop, rng: Rng): void {
     }
     case 'beacon': {
       // Playtest 2026-11-18 (variant B): a red and white Absperrbake on its foot with an amber warning light.
-      b.box(m.iron, at(p, 0, 0.04, 0), 0.5, 0.08, 0.32, [0.25, 0.25, 0.25]);
-      for (let i = 0; i < 5; i++) b.box(m.plaster.cream ?? m.stucco, at(p, 0, 0.18 + i * 0.2, 0), 0.26, 0.2, 0.05, i % 2 ? [1.3, 1.25, 1.2] : [1.3, 0.3, 0.25]);
-      b.box(m.iron, at(p, 0, 1.12, 0), 0.06, 0.08, 0.06, [0.3, 0.3, 0.3]);
-      b.geo(m.lampGlass, new CylinderGeometry(0.09, 0.09, 0.07, 10), at(p, 0, 1.24, 0.02, Math.PI / 2), [1.9, 1.05, 0.25]);
+      buildBeacon(b, at(p), rng.range(-0.09, 0.09));
       b.light(new Vector3(p.x, 1.3, p.z), 0xff9a30, 16 * p.size, 8 * Math.sqrt(p.size), 0.1, 4.5 * Math.sqrt(p.size), { halo: 0.45 });
       b.shadowBox(at(p, 0, 0.6, 0), 0.26, 1.2, 0.05);
       break;
@@ -956,15 +949,7 @@ export function buildProp(b: Builder, p: Prop, rng: Rng): void {
       break;
     }
     case 'campfire': {
-      // Stone ring, crossed logs, embers; same light as a barrel but lower.
-      const stone = new SphereGeometry(0.2, 6, 4);
-      for (let i = 0; i < 9; i++) {
-        const a = (i / 9) * Math.PI * 2;
-        const g = rng.range(0.55, 0.85);
-        b.geo(m.stucco, stone, at(p, Math.cos(a) * 0.62, 0.08, Math.sin(a) * 0.62, 0, a).multiply(tmpScale.makeScale(1.1, 0.7, 0.9)), [g, g, g * 0.95]);
-      }
-      for (let i = 0; i < 4; i++) b.box(m.wood, at(p, 0, 0.16, 0, 0.2, (i / 4) * Math.PI, 0), 0.14, 0.14, 1.0, [0.5, 0.4, 0.32]);
-      b.geo(m.coals, new CircleGeometry(0.42, 12), at(p, 0, 0.06, 0, -Math.PI / 2));
+      buildCampfire(b, at(p), rng);
       b.fires.push(new Vector3(p.x, 0.25, p.z));
       b.light(new Vector3(p.x, 1.1, p.z), 0xff8a3c, 28 * p.size, 12 * Math.sqrt(p.size), 1, 5.5 * Math.sqrt(p.size), { halo: 0.7 * p.size });
       break;
@@ -1039,29 +1024,14 @@ export function buildProp(b: Builder, p: Prop, rng: Rng): void {
       break;
     }
     case 'bauzaun': {
-      // Construction fence panel: two posts in concrete feet, frame, mesh bars, a warning strip.
       const L = p.size;
-      for (const x of [-L / 2, L / 2]) {
-        b.box(m.cobbles, at(p, x, 0.09, 0), 0.25, 0.18, 0.62, [1.25, 1.25, 1.2]);
-        b.box(m.iron, at(p, x, 1.0, 0), 0.05, 2.0, 0.05, [1.2, 1.2, 1.15]);
-      }
-      for (const y of [0.15, 1.95]) b.box(m.iron, at(p, 0, y, 0), L, 0.04, 0.04, [1.2, 1.2, 1.15]);
-      for (let x = -L / 2 + 0.2; x < L / 2; x += 0.2) b.box(m.iron, at(p, x, 1.05, 0), 0.015, 1.8, 0.015, [1.0, 1.0, 0.95]);
-      for (const y of [0.6, 1.4]) b.box(m.iron, at(p, 0, y, 0), L, 0.015, 0.015, [1.0, 1.0, 0.95]);
-      if (rng.next() < 0.4) b.box(m.awning, at(p, rng.range(-0.6, 0.6), 1.2, 0.04), rng.range(1.2, 2.2), 0.5, 0.02);
+      buildFencePanel(b, at(p), L, rng);
       b.shadowBox(at(p, 0, 1.0, 0), L, 2.0, 0.05);
       break;
     }
     case 'barrier': {
-      // Concrete roadblock: jersey barriers with a sign, the street ends here.
       const L = p.size;
-      for (const x of [-L / 4, L / 4]) {
-        const g = rng.range(1.05, 1.3);
-        b.box(m.cobbles, at(p, x, 0.2, 0, 0, rng.range(-0.08, 0.08)), L / 2 - 0.1, 0.4, 0.7, [g, g, g * 0.95]);
-        b.box(m.cobbles, at(p, x, 0.65, 0, 0, rng.range(-0.08, 0.08)), L / 2 - 0.15, 0.5, 0.32, [g, g, g * 0.95]);
-      }
-      b.box(m.awning, at(p, 0, 1.15, 0), 1.4, 0.4, 0.05);
-      b.box(m.iron, at(p, 0, 0.95, 0.04), 0.06, 0.4, 0.06);
+      buildRoadBlock(b, at(p), L, rng);
       b.shadowBox(at(p, 0, 0.45, 0), L, 0.9, 0.7);
       break;
     }
@@ -1081,8 +1051,7 @@ export function buildProp(b: Builder, p: Prop, rng: Rng): void {
       break;
     }
     case 'bollard': {
-      b.geo(m.iron, new CylinderGeometry(0.11, 0.13, 0.9, 8), at(p, 0, 0.45, 0), [0.8, 0.8, 0.8]);
-      b.geo(m.iron, new CylinderGeometry(0.13, 0.13, 0.08, 8), at(p, 0, 0.72, 0), [1.6, 1.5, 1.2]);
+      buildBollard(b, at(p), rng.next() < 0.3 ? rng.range(0.1, 0.3) : rng.range(0, 0.03));
       break;
     }
     case 'fence': {
@@ -1094,9 +1063,7 @@ export function buildProp(b: Builder, p: Prop, rng: Rng): void {
       break;
     }
     case 'bench': {
-      b.box(m.wood, at(p, 0, 0.46, 0), 1.7, 0.07, 0.5);
-      b.box(m.wood, at(p, 0, 0.75, -0.24, -0.15), 1.7, 0.4, 0.05, [0.9, 0.85, 0.8]);
-      for (const x of [-0.7, 0.7]) b.box(m.iron, at(p, x, 0.23, 0), 0.07, 0.46, 0.45);
+      buildBench(b, at(p), rng);
       break;
     }
     default:

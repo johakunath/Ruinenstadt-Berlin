@@ -58,6 +58,7 @@ Tests may cross these lines (`cut.test.ts` and `tram.test.ts` read render consta
 | Wet ground, cracks, water, mirror | `src/render/map/wear.ts` (shader patch on the ground materials), `src/render/mirror.ts` (screen-space mirror, Qualität) |
 | Wind, grass, blowing leaves | `src/render/wind.ts` (uniforms and sway patch for plant cards), `src/render/map/grass.ts`, `src/render/drift.ts` |
 | Combat particles, cracks and soot | `src/render/fx.ts` (`shapeOf`), `src/render/ground-marks.ts` |
+| Drums, boards, road blocks, fences, benches, bollards, camp fires | `src/render/street-furniture.ts` |
 | Cut-open rooms, flat roofs, rubble, street lamps | `src/render/cut-rooms.ts`, `src/render/map/flat-roof.ts`, `src/render/rubble.ts`, `src/render/street-lamp.ts` |
 | Map rendering | `src/render/map-world.ts` (`ChunkBuilder`, `buildMapWorld`, 32 m chunks) + `src/render/map/*.ts` (ground, streets, buildings, ruins, trees, water, tunnel, edge, materials); district sets `src/render/<district>-world.ts` (Xhain parts in `src/render/xhain/*.ts`, Ku'damm and City West sights in `src/render/charlottenburg/*.ts`); Köpenick landmarks `landmarks.ts`; gate 1 yard `world.ts` |
 | Enemy bodies | `src/render/enemies.ts` (`EnemyView`) + `src/render/enemy/*.ts`: `tables.ts` (looks per kind), `kit.ts` (materials, `assemble`), `fit.ts` (coats), `hats.ts`, `gear.ts` and `gear-<family>.ts`, one file per body family (`rat`, `crow`, `dino`, `drone`, `mech`, `rug`, `alex-bodies`, `pose-zombie`). Alexanderplatz gear `enemies-alex.ts`; the Weltzeituhr is the landmark's own rig, `clock.ts` |

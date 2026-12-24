@@ -78,6 +78,16 @@ function halfUv(g: BufferGeometry): BufferGeometry {
   return g;
 }
 
+/** A broken piece of brick wall round the origin, standing in the x/y plane, `t` thick; `keep`: share of the front that still has plaster. */
+export function wallPiece(w: number, rows: number, t: number, keep: number, seed: number): Array<{ mat: 'brick' | 'stucco'; geo: BufferGeometry }> {
+  const low = -rows * COURSE * 0.5;
+  return [
+    { mat: 'brick', geo: halfUv(new ExtrudeGeometry(stepped(w, rows, new Rng(seed)), { depth: t, bevelEnabled: false })).translate(0, low, 0) },
+    // Plaster keeps the lower courses of the same outline.
+    { mat: 'stucco', geo: halfUv(new ExtrudeGeometry(stepped(w, Math.max(2, Math.round(rows * keep)), new Rng(seed), 0.025), { depth: 0.022, bevelEnabled: false })).translate(0, low, t) },
+  ];
+}
+
 /** The parts of one heap, `size` m in radius, standing on y = 0 round the origin; `density`: share of loose bricks. */
 export function rubbleHeap(size: number, seed: number, density = 1): RubblePart[] {
   const rng = new Rng(seed), out: RubblePart[] = [], bump = rng.range(0, 6);
@@ -98,14 +108,9 @@ export function rubbleHeap(size: number, seed: number, density = 1): RubblePart[
   for (let i = 0; i < walls; i++) {
     const w = size * rng.range(0.6, 0.85) * (i ? 0.75 : 1), rows = Math.max(3, Math.round((w * rng.range(0.6, 0.85)) / COURSE)), t = 0.2;
     const seedAt = rng.range(0, 1e6), g = rng.range(0.8, 1.05);
-    const body = halfUv(new ExtrudeGeometry(stepped(w, rows, new Rng(seedAt)), { depth: t, bevelEnabled: false })).translate(0, -rows * COURSE * 0.5, 0);
-    const a = turn + (i / walls) * Math.PI * 2 + rng.range(-0.3, 0.3);
+    const a = turn + (i / walls) * Math.PI * 2 + rng.range(-0.3, 0.3), keep = rng.range(0.4, 0.7);
     const m = lie(a, size * rng.range(0.2, 0.42), -0.02, 0.16).multiply(new Matrix4().makeRotationX(i ? 0 : -0.4)).multiply(flat);
-    add('brick', body, m, [g, g * 0.95, g * 0.9]);
-    // Plaster keeps the lower courses of the same outline.
-    const keep = Math.max(2, Math.round(rows * rng.range(0.4, 0.7)));
-    const skin = halfUv(new ExtrudeGeometry(stepped(w, keep, new Rng(seedAt), 0.025), { depth: 0.022, bevelEnabled: false })).translate(0, -rows * COURSE * 0.5, t);
-    add('stucco', skin, m, [1.05, 0.98, 0.84]);
+    for (const part of wallPiece(w, rows, t, keep, seedAt)) add(part.mat, part.geo, m, part.mat === 'brick' ? [g, g * 0.95, g * 0.9] : [1.05, 0.98, 0.84]);
   }
 
   // A concrete shard, its bars bent upwards.

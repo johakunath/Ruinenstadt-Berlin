@@ -77,6 +77,14 @@ interface LightSpot {
 }
 
 /** A builder per chunk. Lamps become light spots plus a merged glow decal. */
+/**
+ * Materials whose parts lie flat on the ground or on a wall that casts itself, or glow: a shadow of their own is never
+ * seen, but each would cost one draw call per chunk in the shadow pass (K4).
+ */
+export function flatMaterials(m: MapMats): ReadonlySet<Material> {
+  return new Set<Material>([m.litter, m.windows, m.door, m.shop, m.coals, m.lampGlass, m.carGlass, m.dark, m.asphalt, m.path, m.marking]);
+}
+
 export class ChunkBuilder extends Builder {
   readonly spots: LightSpot[] = [];
   readonly glows = new BatchSet();
@@ -504,14 +512,14 @@ export function buildMapWorld(materials: Materials, m: MapDef, lots: Lot[], prop
   buildTrees(m, [...lots, ...backdrop.trees], mats, chunkKey, chunkOf, group);
 
   const spots: LightSpot[] = [];
-  const caster = new MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+  const caster = new MeshBasicMaterial({ colorWrite: false, depthWrite: false }), noShadow = flatMaterials(mats);
   const fires: Vector3[] = [];
   for (const b of chunks.values()) {
     const occluder = b.solid.occluderMesh();
     if (occluder) { group.add(occluder); cutaway.add(occluder); }
     for (const mesh of b.solid.meshes()) {
       // `?shadows=boxes` (A/B test): only caster boxes, instanced things and characters cast.
-      mesh.castShadow = !opts.boxShadows;
+      mesh.castShadow = !opts.boxShadows && !noShadow.has(mesh.material as Material);
       mesh.receiveShadow = true;
       group.add(mesh);
       cutaway.add(mesh);

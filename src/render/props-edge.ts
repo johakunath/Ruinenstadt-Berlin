@@ -6,7 +6,8 @@
 // a dense wall of foliage lumps and leaf cards with saplings. Edge hedge: a tall garden hedge with
 // shed roofs behind. Barricade: jersey barriers, wrecked cars, a tram stop shelter, sandbags.
 // Fallen tree: a trunk with its root plate. All boxes and blobs merge per material in the chunk.
-import { BufferAttribute, BufferGeometry, CircleGeometry, CylinderGeometry, DodecahedronGeometry, Matrix4 } from 'three';
+import { BufferAttribute, BufferGeometry, CircleGeometry, CylinderGeometry, DodecahedronGeometry, Euler, Matrix4, Quaternion, Vector3 } from 'three';
+import { wallPiece } from './rubble';
 import type { Facade, PlasterTone, Prop } from '../data/courtyard';
 import type { Rng } from '../sim/math';
 import { graffitiCell, ivyPatch } from './props-urban';
@@ -157,23 +158,26 @@ function rubbleWall(b: Builder, p: Prop, rng: Rng): void {
   const hh = rng.range(2.3, 3.4);
   const seed = rng.range(0, 10);
   // Heap: a jittered height field over the footprint.
-  const nx = Math.max(2, Math.round(L / 0.9));
-  const zs = [0.15, -0.6, -1.4, -2.2, -3, -3.8, -5];
+  const nx = Math.max(2, Math.round(L / 0.6));
+  const zs = [0.15, -0.8, -1.4, -2.2, -3, -3.8, -5];
   const pos: number[] = [], col: number[] = [], uv: number[] = [], idx: number[] = [];
   for (let j = 0; j < zs.length; j++) {
     for (let i = 0; i <= nx; i++) {
       const x = -L / 2 + (i / nx) * L;
-      const z = zs[j]! + (j > 0 && j < zs.length - 1 ? rng.range(-0.2, 0.2) : 0);
+      // The foot runs out in tongues; the ends meet the neighbours at the face line.
+      const z = zs[j]! + (j === 0 ? -0.35 + 0.35 * Math.sin(x * 2.1 + seed) * Math.sin(x * 0.9 + seed * 2) + rng.range(-0.12, 0.12) : j < zs.length - 1 ? rng.range(-0.2, 0.2) : 0);
       const y = j === 0 ? -0.05 : heapAt(x, z, hh, seed) + rng.range(-0.12, 0.12);
       pos.push(x, y, z);
-      const g = rng.range(0.7, 0.95);
-      col.push(1.05 * g, 0.86 * g, 0.74 * g);
-      uv.push(x / 2.5, z / 2.5);
+      // Grey mortar dust with drifts of brick red, damp at the foot.
+      const g = rng.range(0.85, 1.15) * (j === 0 ? 0.55 : 1), red = Math.max(0, Math.sin(x * 1.3 + seed * 3 + z));
+      col.push(g, g * (0.94 - 0.24 * red), g * (0.86 - 0.32 * red));
+      uv.push(x / 1.7, (z - y) / 1.7);
     }
   }
   for (let j = 0; j < zs.length - 1; j++) for (let i = 0; i < nx; i++) {
     const a = j * (nx + 1) + i, c = a + nx + 1;
-    idx.push(a, c, a + 1, a + 1, c, c + 1);
+    // Counter-clockwise seen from above (until K4 the slope was wound the other way round and never drawn).
+    idx.push(a, a + 1, c, a + 1, c + 1, c);
   }
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
@@ -181,16 +185,23 @@ function rubbleWall(b: Builder, p: Prop, rng: Rng): void {
   g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
   g.setIndex(idx);
   g.computeVertexNormals();
-  b.geo(m.stucco, g, P);
-  // Bricks and plaster chunks on the slope.
+  b.geo(m.brickRuin, g, P);
+  // Loose bricks and lumps of mortar follow the slope.
+  const lie = (x: number, z: number, lift: number, tip: number): Matrix4 => {
+    const e = 0.15, h = (dx: number, dz: number): number => heapAt(x + dx, z + dz, hh, seed);
+    const n = new Vector3(h(-e, 0) - h(e, 0), 2 * e, h(0, -e) - h(0, e)).normalize();
+    const q = new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), n).multiply(new Quaternion().setFromEuler(new Euler(rng.range(-tip, tip), rng.range(0, 6.28), rng.range(-tip, tip), 'YXZ')));
+    return P.clone().multiply(new Matrix4().makeRotationFromQuaternion(q).setPosition(x, h(0, 0) + lift, z));
+  };
   const chunk = new DodecahedronGeometry(0.5, 0);
-  for (let i = 0; i < Math.round(L * 9); i++) {
-    const x = rng.range(-L / 2 + 0.2, L / 2 - 0.2), z = -rng.range(0.2, 3.6), y = heapAt(x, z, hh, seed);
-    if (rng.next() < 0.55) b.box(m.brick, P.clone().multiply(mtx(x, y + 0.05, z, rng.range(0, 3), rng.range(-0.6, 0.6), 1, 1, 1, rng.range(-0.6, 0.6))), rng.range(0.3, 0.7), rng.range(0.12, 0.3), rng.range(0.2, 0.4), g3(rng.range(0.7, 1.1), 1.05, 0.9));
-    else {
-      const s = rng.range(0.3, 0.8);
-      b.geo(m.stucco, chunk, P.clone().multiply(mtx(x, y, z, rng.range(0, 3), rng.range(0, 3), s, s * 0.6, s)), g3(rng.range(0.7, 1)));
-    }
+  for (let i = 0; i < Math.round(L * 17); i++) {
+    // Most of them lie at the foot, where they rolled to.
+    const x = rng.range(-L / 2 + 0.15, L / 2 - 0.15), z = -0.1 - 3 * rng.next() ** 1.4, k = rng.range(0.7, 1.1), pale = rng.next() < 0.2;
+    b.box(m.stucco, lie(x, z, 0.04, 0.45), rng.next() < 0.65 ? 0.27 : 0.14, 0.085, 0.13, pale ? [k * 0.85, k * 0.8, k * 0.7] : [k * 0.74, k * 0.38, k * 0.28]);
+  }
+  for (let i = 0; i < Math.round(L * 1.6); i++) {
+    const s = rng.range(0.25, 0.6);
+    b.geo(m.stucco, chunk, lie(rng.range(-L / 2 + 0.3, L / 2 - 0.3), -rng.range(0.3, 3), 0, 0.5).multiply(new Matrix4().makeScale(s * 1.2, s * 0.6, s)), g3(rng.range(0.6, 0.85), 1, 0.92));
   }
   // Broken wall stub behind the heap, brick teeth on top.
   const n = Math.max(2, Math.round(L / 0.6));
@@ -211,10 +222,11 @@ function rubbleWall(b: Builder, p: Prop, rng: Rng): void {
   b.box(m.brick, P.clone().multiply(new Matrix4().makeTranslation(0, 1.2, -9.5)), L, 2.4, 0.45, g3(0.42, 1, 0.95));
   b.box(m.rust, P.clone().multiply(mtx(rng.range(-L / 3, L / 3), hh * 0.7, -2.4, rng.range(-0.5, 0.5), rng.range(-0.5, -0.2))), 0.22, 0.35, 4, g3(0.7));
   if (rng.next() < 0.6) b.box(m.stucco, P.clone().multiply(mtx(rng.range(-L / 3, L / 3), hh * 0.55, -1.9, rng.range(-0.3, 0.3), rng.range(0.25, 0.45), 1, 1, 1, rng.range(-0.15, 0.15))), 2.6, 0.22, 1.6, g3(0.6));
-  // Broken wall pieces lying in the heap.
-  for (let i = 0; i < Math.round(L / 3); i++) {
-    const x = rng.range(-L / 2 + 0.8, L / 2 - 0.8), z = -rng.range(1, 2.8);
-    b.box(m.brick, P.clone().multiply(mtx(x, heapAt(x, z, hh, seed) + 0.2, z, rng.range(-0.6, 0.6), rng.range(-0.5, 0.5), 1, 1, 1, rng.range(-0.4, 0.4))), rng.range(1, 1.8), rng.range(0.6, 1.1), 0.4, g3(rng.range(0.55, 0.8), 1.05, 0.95));
+  // Big pieces of the front lie on the slope, some still plastered.
+  for (let i = 0; i < Math.max(2, Math.round(L / 2.6)); i++) {
+    const w = rng.range(1, 1.9), x = rng.range(-L / 2 + 0.9, L / 2 - 0.9), k = rng.range(0.75, 1);
+    const at = lie(x, -rng.range(0.9, 2.6), 0, 0.2).multiply(new Matrix4().makeRotationX(-Math.PI / 2));
+    for (const part of wallPiece(w, Math.max(4, Math.round(w * rng.range(6, 8))), 0.25, rng.range(0.35, 0.7), rng.range(0, 1e6))) b.geo(m[part.mat], part.geo, at, part.mat === 'brick' ? [k, k * 0.95, k * 0.9] : [0.95, 0.89, 0.77]);
   }
   if (rng.next() < 0.6) ivyPatch(b, P, rng, Math.round(3 + L * 0.5), -L / 2 + 0.3, L / 2 - 0.3, hh, hh + 2, -3.15, 0.9);
   b.shadowBox(P.clone().multiply(new Matrix4().makeTranslation(0, 2.5, -3.4)), L, 5, 0.5);
