@@ -15,7 +15,7 @@ const pan = [-.52,.46,-.29,.34];
 const leadGain = { felt: .148, glass: .116, brass: .123, reed: .124, pipe: .121, wire: .189, reel: .135, nylon: .179 };
 
 function compose(key, theme) {
-  const { bpm, meter, root, harmony, melody, lead, second, pad, drums, room, phrase } = theme;
+  const { bpm, meter, root, harmony, melody, lead, second, pad, drums, room, phrase, arp, tick } = theme;
   const beat = 60 / bpm;
   const bar = meter * beat;
   const seconds = 16 * bar;
@@ -59,6 +59,16 @@ function compose(key, theme) {
       note(exploration, t + beat * .95, notes[1], .75, .066, -.30, 'nylon');
       note(exploration, t + beat * 1.94, notes[3], .68, .052, .38, 'nylon');
     }
+    // A moving figure over the chord, and a ticking clock, for themes that would stand still outside a fight.
+    if (arp) {
+      const step = bar / arp.steps.length;
+      arp.steps.forEach((tone, n) => {
+        if (tone === null || (measure < 2 && n % 2)) return;
+        note(exploration, t + n * step + .006 * Math.sin(n * 5 + i), notes[tone % 4] + 12 + 12 * Math.floor(tone / 4), step * 2.4,
+          arp.gain * (n % 4 === 0 ? 1 : n % 2 ? .62 : .78), .5 * Math.sin(n * 1.7), arp.instrument);
+      });
+    }
+    if (measure >= 2) tick?.forEach((power, n) => scrape(exploration, t + n * beat, .035 * power, power > .8 ? .3 : -.34, false));
     if (key.startsWith('tunnel')) {
       for (const [n, timing] of [.32, .44, .68, .79].entries()) {
         scrape(exploration, t + timing * bar, [.04,.022,.03,.021][n], n % 2 ? .56 : -.6, false);
@@ -93,8 +103,8 @@ function compose(key, theme) {
     }
 
     // Heavier instrumentation shares the map's key, metre and loop clock.
-    const threat = key === 'turm' || key === 'alex' ? 'brass' : key === 'charlottenburg' ? 'reed' :
-      key === 'wedding' ? 'pipe' : key === 'mitte' ? 'wire' : 'strings';
+    const threat = theme.threat ?? (key === 'turm' ? 'brass' : key === 'charlottenburg' ? 'reed' :
+      key === 'wedding' ? 'pipe' : key === 'mitte' ? 'wire' : 'strings');
     if (i % 2 === 0 || reprise) {
       note(boss, t + .23 * beat, bass + 12, bar * .83, .125, -.24, threat);
       note(boss, t + bar * .31, notes[1] + (key === 'turm' ? 12 : 0), bar * .74, .096, .34, threat);
@@ -123,7 +133,7 @@ for (const [i, [key, theme]] of Object.entries(scores).entries()) {
     if (layer) paddedLoop(path.join(scoreDir, key + '-' + id + '.ogg'), layer.size, (sample, side) => mix(layer[side][sample], gain), bits);
   }
   if (previewDir) {
-    const length = Math.min(9.8, 4.5 * bar);
+    const length = Math.min(+(process.env.AUDIO_PREVIEW_SECONDS || 9.8), 14 * bar);
     medley.push(pcm(frames(length + .24), (frame, side) => {
       const time = frame / 48000;
       const sample = frame % exploration.size;

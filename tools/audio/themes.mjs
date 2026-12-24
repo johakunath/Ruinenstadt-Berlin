@@ -40,11 +40,13 @@ export const scores = {
       [0,7,10,null,12],[15,null,14,10],[7,9,null,5,3],[8,5,null,2,0]],
   },
   alex: {
-    title: 'Vier Schläge für den Alex', bpm: 111, meter: 4, root: 36, phrase: 'march',
-    lead: 'brass', second: 'glass', pad: 'reel', room: .94, drums: 'parade',
-    harmony: [[0,'maj6'],[5,'maj9'],[-3,'m7'],[-5,'sus4'],[0,'maj7'],[2,'m7'],[5,'m6'],[-5,'b9']],
-    melody: [[7,7,12,null,9],[10,null,9,5,7],[4,7,9,null,12],[10,9,7,null,2],
-      [4,7,12,16,14],[12,null,9,5,2],[8,7,5,3,null],[2,5,7,null,11]],
+    title: 'Spieluhr am Weltzeitplatz', bpm: 126, meter: 6, root: 33, phrase: 'six',
+    lead: 'glass', second: 'felt', pad: 'strings', room: 1.15, drums: 'stomp', threat: 'strings',
+    arp: { instrument: 'felt', gain: .05, steps: [0,2,3,5,3,2] },
+    tick: [1, .5, .5, .9, .5, .5],
+    harmony: [[0,'m9'],[-4,'maj7'],[5,'m9'],[-5,'sus4'],[0,'m7'],[3,'maj7'],[-4,'maj9'],[-5,'b9']],
+    melody: [[12,15,19,null,14],[15,12,null,7,8],[8,12,15,null,17],[14,null,12,11,7],
+      [19,15,12,null,14],[10,14,17,15,null],[8,null,12,15,20],[19,17,14,11,null]],
   },
   mitte: {
     title: 'Strom unter Beton', bpm: 126, meter: 4, root: 42, phrase: 'motor',

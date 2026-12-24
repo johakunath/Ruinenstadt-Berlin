@@ -4,6 +4,7 @@ import { FX, MELODIC_IDS, renderEffect, SoundEffects, Synth } from './sfx';
 import { Music, SCORE_URL, scoreForMap, scoreLevels, scoreUrl, titleMusic } from './music';
 import { joinLoop } from './loop';
 import { FX_INDEX } from './fx-index';
+import { RenderedEffects, recorded } from './rendered-effects';
 import { ENEMIES } from '../data/enemies';
 import { LINES } from '../data/lines';
 import { POWER_BY_ID } from '../data/powers';
@@ -81,7 +82,7 @@ describe('2D audio port', () => {
     expect(play.mock.calls.map(call => call[0])).toEqual(['heavy', 'boom', 'zap', 'spit', 'ignite']);
   });
 
-  it('keeps mute, music toggles, start and dispose independent', () => {
+  it('keeps mute, music toggles, start and dispose independent; computed tones only once the bank failed', async () => {
     vi.useFakeTimers();
     const ctx = audioContext();
     const userActivation = { hasBeenActive: false };
@@ -96,6 +97,8 @@ describe('2D audio port', () => {
     userActivation.hasBeenActive = true;
     audio.start();
     expect(musicStart).not.toHaveBeenCalled();
+    audio.play('swing'); expect(effectsPlay).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(0);
     audio.play('swing'); expect(effectsPlay).toHaveBeenCalledOnce();
     audio.setMusic(true); expect(musicStart).toHaveBeenCalledOnce();
     audio.setVolume(0); expect(musicStop).toHaveBeenCalled();
@@ -125,6 +128,39 @@ describe('authored score and effects', () => {
     const stings = Object.entries(FX_INDEX).filter(([, [bank]]) => bank === 'bosses').map(([id]) => id).sort();
     expect(stings).toEqual(bosses);
     for (const power of Object.keys(POWER_BY_ID)) expect('ability-' + power in FX_INDEX).toBe(true);
+  });
+
+  it('has a recording for every effect, with several takes where a sound repeats quickly', () => {
+    for (const id of [...Object.keys(FX), ...MELODIC_IDS] as Parameters<typeof recorded>[0][]) expect(recorded(id), id).toBeTruthy();
+    for (const cue of ['swing-blade', 'swing-hammer', 'swing-spear', 'swing-sling', 'hit-blade', 'hit-hammer', 'hit-spear', 'hit-sling', 'kill',
+      'foot-pavement', 'foot-earth', 'foot-wet', 'foot-metal', 'growlWalker', 'growlRunner'] as const) expect(FX_INDEX[cue][1].length, cue).toBeGreaterThan(2);
+    // No two takes share a stretch of their bank.
+    const ends: Record<string, number> = {};
+    for (const [bank, takes] of Object.values(FX_INDEX)) for (const [first, count] of takes) {
+      expect(first).toBeGreaterThan(ends[bank] ?? 0);
+      ends[bank] = first + count;
+    }
+  });
+
+  it('never plays the same take twice in a row', async () => {
+    const ctx = audioContext(), rendered = new RenderedEffects(ctx, ctx.createGain());
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(new Uint8Array(4))));
+    rendered.prepare('game');
+    await vi.waitFor(() => { rendered.play('swing-blade', 0, 1); expect(ctx.createBufferSource).toHaveBeenCalled(); });
+    for (let i = 0; i < 30; i++) rendered.play('swing-blade', 0, 1);
+    const starts = vi.mocked(ctx.createBufferSource).mock.results.map(result => vi.mocked(result.value.start).mock.calls[0]![1]);
+    expect(starts.length).toBeGreaterThan(30);
+    for (let i = 1; i < starts.length; i++) expect(starts[i]).not.toBe(starts[i - 1]);
+  });
+
+  it('announces a run-up and a fuse with their own sound', () => {
+    const audio = new GameAudio(), play = vi.spyOn(RenderedEffects.prototype, 'play').mockReturnValue(true);
+    vi.stubGlobal('window', { AudioContext: function () { return audioContext(); } });
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 404 })));
+    audio.start();
+    for (const kind of ['charge', 'lunge', 'fuse', 'summon'] as const) audio.onEvent({ type: 'enemySpecial', id: 1, kind, phase: 'wind' } as SimEvent);
+    expect(play.mock.calls.map(call => call[0])).toEqual(['charge', 'charge', 'fuse', 'alert']);
+    audio.dispose();
   });
 
   it('opens the combat and boss layers independently and softens the score on overlays', () => {
