@@ -58,4 +58,12 @@ describe('light per map (K1)', () => {
     expect(mixSky(a, b, 0.2).look.cool).toEqual(a.look.cool);
     expect(mixSky(a, b, 0.8).look.cool).toEqual(b.look.cool);
   });
+
+  it('K19 proposals change the Premierennacht only', () => {
+    for (const v of ['b', 'c']) {
+      const z = zoneSkies('charlottenburg', v)!;
+      expect(z.map((q, i) => q === CHARLOTTENBURG_SKIES[i])).toEqual([true, false, true, true]);
+      expect(z[1]!.hemi.intensity).toBeGreaterThan(CHARLOTTENBURG_SKIES[1]!.hemi.intensity);
+    }
+  });
 });

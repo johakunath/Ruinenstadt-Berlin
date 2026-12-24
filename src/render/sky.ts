@@ -261,6 +261,27 @@ export const CHARLOTTENBURG_SKIES: readonly Sky[] = [
 ];
 
 /**
+ * K19 proposals for the Premierennacht (`?sky=b|c`; Johannes picks): the same show street, but enemies stay readable away
+ * from the bulbs. B lifts the shadows to a deep blue-violet; C is the red-violet glow of a city full of neon in low cloud.
+ */
+const PREMIERE = CHARLOTTENBURG_SKIES[1]!;
+const PREMIERE_LIGHTS: Partial<Record<string, Sky>> = {
+  b: {
+    ...PREMIERE, background: 0x0d0d1c, fog: 0x15142a, fogDensity: 0.016,
+    env: { top: [0.13, 0.14, 0.28], horizon: [0.2, 0.09, 0.2], lamps: 1.2, intensity: 0.75 },
+    hemi: { sky: 0x7276c0, ground: 0x2a2232, intensity: 1.15 },
+    sun: { color: 0xa8b8f0, intensity: 2.1, from: NIGHT_SKY.sun.from },
+  },
+  c: {
+    ...PREMIERE, background: 0x1c0d1e, fog: 0x28122a, fogDensity: 0.017,
+    env: { top: [0.2, 0.09, 0.22], horizon: [0.42, 0.12, 0.24], lamps: 1.2, intensity: 0.8 },
+    hemi: { sky: 0xa868a8, ground: 0x3a2030, intensity: 1.15 },
+    sun: { color: 0xb4a4f0, intensity: 1.9, from: NIGHT_SKY.sun.from },
+    air: { mist: { color: 0x5c2c50, density: 0.007, height: 1.1, banks: 1 }, lamps: 0.0016, shafts: 0 },
+  },
+};
+
+/**
  * M18 Wedding, look A „Lampionnacht“ (Johannes 2026-11-21, `docs/maps/wedding.md` › Light): one dry night for the
  * whole map, deep emerald-teal sky and fog, a dim green moon; all gold comes from the lamps and cloth below 5 m,
  * so lamps run a little stronger than the default night. No zone blend.
@@ -319,7 +340,9 @@ export const TURM_SKIES: readonly Sky[] = [
 /** Skies blended by zone on this map (`?sky=one`: the Premierennacht everywhere, the fallback of E1), else null. */
 export function zoneSkies(mapId: string | undefined, variant: string | null): readonly Sky[] | null {
   if (mapId === 'turm') return TURM_SKIES;
-  return mapId === 'charlottenburg' && variant !== 'one' ? CHARLOTTENBURG_SKIES : null;
+  if (mapId !== 'charlottenburg' || variant === 'one') return null;
+  const premiere = variant ? PREMIERE_LIGHTS[variant] : undefined;
+  return premiere ? CHARLOTTENBURG_SKIES.map((q) => (q === PREMIERE ? premiere : q)) : CHARLOTTENBURG_SKIES;
 }
 
 /** The zone whose sky holds at (x, z): the zone of the nearest fight circle (distance to its rim). */

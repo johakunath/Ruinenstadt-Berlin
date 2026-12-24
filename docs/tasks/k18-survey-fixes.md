@@ -8,4 +8,4 @@ Eighteenth part of the graphics pass (Johannes, 2026-12-24). 48 pictures between
 | White surf on small forest ponds, in sheets where the water runs past the map's own line | Surf only on waters over 400 m² (`openWater` in `src/render/map/wear.ts`), and only near the bank line |
 
 - Cost at Müggelberge: 3 more draw calls and 3,500 more triangles, the same on Qualität and Leistung.
-- Open, for Johannes: western Charlottenburg (measured round 8,153 and -28,100) is almost black away from the lamps. It was so before the graphics pass and is part of that zone's sky, so it was not changed.
+- Open, for Johannes: western Charlottenburg (measured round 8,153 and -28,100) is almost black away from the lamps. It was so before the graphics pass and is part of that zone's sky, so it was not changed; proposals: K19.
