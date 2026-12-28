@@ -40,7 +40,7 @@ Maps: K Köpenick, X Xhain, T tunnels, A Alexanderplatz, M Mitte, C Charlottenbu
 
 | Name | Kind | Role | Maps | Body | Refined | Kodex | Matches 3D | Needs | Prio |
 |---|---|---|---|---|---|---|---|---|---|
-| Schlurfer | walker | normal | K X T A M | own body `body-walker.glb` on the zombie skeleton and clips (cyber cables on M); the shared zombie body on A, C and W, where the district dress is cut to it | ok (2026-12-23) | E01 (3D render) | no, shows the old body | new E01 render | P1 |
+| Schlurfer | walker | normal | K X T A M | own body `body-walker.glb` on the zombie skeleton and clips (cyber cables on M); the shared zombie body on A, C and W, where the district dress is cut to it | ok (2026-12-23) | E01 (3D render, 2026-12-28) | yes | none | P1 |
 | Hetzer | runner | normal | K X T A M | zombie, longer arms (cyber on M) | ok | E09 (3D render) | yes | none | P1 |
 | Brocken | brute | normal, elite guard | K X T A M | zombie+sewn: open orange high-vis vest with two reflective bands and straps, belt with buckle and pouch | ok | E02 (3D render) | yes | none | P1 |
 | Speier | spitter | special | K X T A M | zombie+sewn: bloated belly and throat shaped from the body itself, glowing throat blisters, boils, belt under the belly | ok | E03 (3D render) | yes | none | P1 |
