@@ -2,7 +2,7 @@
 // elite modifiers in `ELITE_PORTRAIT` (src/ui/menu.ts) on a Brocken host through `tools/enemy-sheet.html?portrait=1`,
 // and writes `assets/portraits/<id>.webp` (256 px). Survivor portraits (S..) stay as they are.
 // usage: node tools/kodex-portraits.mjs [kind ...]   (dev server running, PORT env, default 5173; no kinds: all;
-//   OUT=dir writes there instead, for a preview)
+//   OUT=dir writes there instead, for a preview; PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH: another Chromium)
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
@@ -21,7 +21,7 @@ const dir = process.env.OUT ? pathToFileURL(`${process.env.OUT}/`) : new URL('..
 mkdirSync(dir, { recursive: true });
 const only = process.argv.slice(2);
 const todo = only.length ? jobs.filter(([t]) => only.includes(t) || only.includes(t.split('+')[1])) : jobs;
-const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 // Software rendering is slow: a few kinds per page, two pages at a time.
 const batches = [];
 for (let i = 0; i < todo.length; i += 8) batches.push(todo.slice(i, i + 8));

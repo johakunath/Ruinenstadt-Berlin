@@ -36,6 +36,8 @@ const PORTRAIT: Partial<Record<EnemyKind, { top?: number; yaw?: number; pitch?: 
   rat: { top: 1, yaw: 40 }, crow: { top: 1, yaw: 65, pitch: 0.25 }, kernspeier: { top: 1 },
   // Flat drones from above, so they fill the square.
   drone: { top: 1, pitch: 0.55, zoom: 1.15 }, wachdrohne: { top: 1, pitch: 0.55, zoom: 1.15 },
+  // The Schlurfer's own body is thin: closer, on the open jaw and the ribs.
+  walker: { zoom: 1.3, lift: 0.03 },
   // The shield from its open side.
   schild: { yaw: -30 },
   // Thin bodies under tall plumes and crests, the Diva inside her feather fans: closer, a little lower.
